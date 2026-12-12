@@ -1,0 +1,41 @@
+# An experiment, not a lane, and not for merge: how often a run of the kernel
+# tests under Intel SDE does not end, with Go's asynchronous preemption on and
+# off. Each job prints one line that starts with STRESS.
+name: sde-stress
+
+on:
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  stress:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [avx512, avx2]
+        preempt: ["on", "off"]
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install hermetic (pinned, verified)
+        uses: ./.github/actions/setup-hermetic
+
+      - name: Allow ptrace of a child
+        run: sudo sysctl -w kernel.yama.ptrace_scope=0
+
+      - env:
+          CONFIG: ${{ matrix.config }}
+          PREEMPT: ${{ matrix.preempt }}
+        run: just stress-sde "$CONFIG" "$PREEMPT" 250

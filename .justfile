@@ -211,3 +211,36 @@ test-avx512-emulated:
     go test -c -o build/sde/blake3.test .
     build/sde/kit/sde64 -spr -force_emulate skx -- build/sde/blake3.test -test.v | tee build/sde/test-root.log
     echo "test-avx512-emulated: kernel and root tests passed under SDE on the AVX-512 kernels"
+
+# An experiment, not a lane: how often a run of the kernel tests under SDE
+# does not end, with Go's asynchronous preemption on and off.
+[doc('Experiment: run the kernel tests under SDE count times and count the runs that do not end')]
+stress-sde config preempt count:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    url=$(limen pins get intel-sde url)
+    sha256=$(limen pins get intel-sde sha256)
+    mkdir -p build/sde
+    kit=build/sde/sde.tar.xz
+    curl --proto '=https' --tlsv1.2 -fsSL --retry 5 --retry-delay 3 -o "$kit" "$url"
+    echo "$sha256  $kit" | sha256sum -c --status
+    rm -rf build/sde/kit build/sde/stress
+    mkdir -p build/sde/kit
+    tar -xJf "$kit" -C build/sde/kit --strip-components=1
+    go test -c -o build/sde/kernel.test ./internal/kernel
+    case "{{ config }}" in
+        avx512) isa=avx512 godebug="" ;;
+        avx2) isa=avx2 godebug="cpu.avx512bw=off" ;;
+        *) echo "stress-sde: config is avx512 or avx2" >&2; exit 1 ;;
+    esac
+    case "{{ preempt }}" in
+        on) ;;
+        off) godebug="${godebug:+$godebug,}asyncpreemptoff=1" ;;
+        *) echo "stress-sde: preempt is on or off" >&2; exit 1 ;;
+    esac
+    export BLAKE3_REQUIRE_ISA="$isa"
+    if [ -n "$godebug" ]; then
+        export GODEBUG="$godebug"
+    fi
+    /usr/bin/python3 -I hack/sde-stress.py "config={{ config }} preempt={{ preempt }} GODEBUG=${godebug:-unset}" "{{ count }}" 60 build/sde/stress -- \
+        build/sde/kit/sde64 -spr -force_emulate skx -- build/sde/kernel.test -test.v
