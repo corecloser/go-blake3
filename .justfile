@@ -190,8 +190,27 @@ test-avx512-emulated:
     rm -rf build/sde/kit
     mkdir -p build/sde/kit
     tar -xJf "$kit" -C build/sde/kit --strip-components=1
+    # Every run under SDE is bounded: a test binary printed its last line
+    # there and never exited, and the job ran to its own limit. Its output
+    # goes into a file, which nothing SDE started can hold open as it could a
+    # pipe, and is printed once the run is over.
+    bound=300
+    emulated() {
+        local log=$1 status=0
+        shift
+        timeout --kill-after=10 "$bound" build/sde/kit/sde64 -spr -force_emulate skx -- "$@" -test.v >"$log" 2>&1 || status=$?
+        cat "$log"
+        case "$status" in
+            0) ;;
+            124 | 137)
+                echo "test-avx512-emulated: $1 had not exited under SDE after ${bound}s; its last line: $(tail -n 1 "$log")" >&2
+                exit 1
+                ;;
+            *) exit "$status" ;;
+        esac
+    }
     go test -c -o build/sde/kernel.test ./internal/kernel
-    BLAKE3_REQUIRE_ISA=avx512 build/sde/kit/sde64 -spr -force_emulate skx -- build/sde/kernel.test -test.v | tee build/sde/test.log
+    BLAKE3_REQUIRE_ISA=avx512 emulated build/sde/test.log build/sde/kernel.test
     grep -q '^--- PASS: TestRequiredISA' build/sde/test.log || {
         echo "test-avx512-emulated: the tests passed but TestRequiredISA did not run" >&2
         exit 1
@@ -199,7 +218,7 @@ test-avx512-emulated:
     # The same CPU with AVX512BW taken away, which is a CPU no runner has:
     # the dispatcher must then take the AVX2 kernels, since the AVX-512 ones
     # use an AVX512BW instruction. TestRequiredISA fails when it does not.
-    GODEBUG=cpu.avx512bw=off BLAKE3_REQUIRE_ISA=avx2 build/sde/kit/sde64 -spr -force_emulate skx -- build/sde/kernel.test -test.v | tee build/sde/test-nobw.log
+    GODEBUG=cpu.avx512bw=off BLAKE3_REQUIRE_ISA=avx2 emulated build/sde/test-nobw.log build/sde/kernel.test
     grep -q '^--- PASS: TestRequiredISA' build/sde/test-nobw.log || {
         echo "test-avx512-emulated: without AVX512BW the tests passed but TestRequiredISA did not run" >&2
         exit 1
@@ -209,5 +228,5 @@ test-avx512-emulated:
     # and deals whole groups out, a path no other lane reaches under AVX-512
     # unless a verify host happens to have it.
     go test -c -o build/sde/blake3.test .
-    build/sde/kit/sde64 -spr -force_emulate skx -- build/sde/blake3.test -test.v | tee build/sde/test-root.log
+    emulated build/sde/test-root.log build/sde/blake3.test
     echo "test-avx512-emulated: kernel and root tests passed under SDE on the AVX-512 kernels"
