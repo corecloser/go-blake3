@@ -10,8 +10,8 @@ import (
 	"math"
 	"testing"
 
-	"github.com/forkcloser/go-blake3/v2/internal/kernel"
-	"github.com/forkcloser/go-blake3/v2/internal/refimpl"
+	"go.farcloser.world/blake3/v2/internal/kernel"
+	"go.farcloser.world/blake3/v2/internal/refimpl"
 )
 
 // TestBoundedCompressChunk: a chunk of every length 0..1024 at a few

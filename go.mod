@@ -1,4 +1,4 @@
-module github.com/forkcloser/go-blake3/v2
+module go.farcloser.world/blake3/v2
 
 go 1.27.0
 
