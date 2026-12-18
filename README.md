@@ -177,38 +177,6 @@ A root that is not a parent, the node `CompressChunk`, `CompressBuffer` or
 `CompressEigentree` returns, is made by setting `guts.FlagRoot` in its
 `Flags`, not by passing the flag in.
 
-## Migrating from v1
-
-Digests, keyed digests, derived keys, output streams and Bao encodings are
-the same bytes in v2. The calls below are the ones that change, and a v1 call
-fails to compile against v2 until it is changed. `enc` is a
-`bao.Encoding{Group: group, Outboard: outboard}`.
-
-| v1 | v2 |
-| --- | --- |
-| `import "github.com/forkcloser/blake3"`, `.../bao`, `.../guts` | `import "go.farcloser.world/blake3/v2"`, `.../v2/bao`, `.../v2/guts` |
-| `blake3.New(32, nil)` | `blake3.New()` |
-| `blake3.New(32, key)`, `key` a 32-byte slice | `blake3.NewKeyed([32]byte(key))`; `blake3.Sum256Keyed` in one call |
-| `blake3.New(n, key)`, then `h.Sum(nil)` for `n` bytes | `io.ReadFull(h.XOF(), out)`, `out` of `n` bytes; `Sum` and `Size` are 32 bytes |
-| `blake3.DeriveKey(subKey, ctx, srcKey)` fills `subKey` | `subKey := blake3.DeriveKey(ctx, srcKey, n)` |
-| `bao.EncodedSize(dataLen, group, outboard)`, an `int` | `enc.EncodedSize(dataLen)`, `int64` in and out |
-| `bao.Encode(dst, data, dataLen, group, outboard)` | `enc.Encode(dst, data, dataLen)` |
-| `bao.EncodeBuf(data, group, outboard)` | `enc.EncodeBuf(data)` |
-| `ok, err := bao.Decode(dst, data, outboard, group, root)` | `err := enc.Decode(dst, data, tree, root)` |
-| `ok, err := bao.DecodeSlice(dst, data, group, offset, length, root)` | `err := enc.DecodeSlice(dst, slice, offset, length, root)` |
-| `bao.ExtractSlice(dst, data, outboard, group, offset, length)` | `enc.ExtractSlice(dst, data, tree, offset, length)` |
-| `ok := bao.VerifyBuf(data, outboard, group, root)` | `err := enc.VerifyBuf(data, tree, root)` |
-| `ok := bao.VerifyChunk(chunks, outboard, group, offset, root)` | `err := enc.VerifyChunk(chunks, tree, offset, root)` |
-| `content, ok := bao.VerifySlice(data, group, offset, length, root)` | `content, err := enc.VerifySlice(slice, offset, length, root)` |
-| `guts.BytesToWords`, `guts.WordsToBytes` | `encoding/binary`, little-endian |
-| `guts.CompressBlocks`, `guts.CompressBlocksN` | `n.Counter = i` and `guts.CompressNode(n)` for output block `i` |
-
-v1 took a non-nil `outboard` argument to mean an outboard encoding. v2 reads
-that from `enc.Outboard`, to be set wherever v1 was handed an outboard tree:
-without it `Decode`, `ExtractSlice` and `VerifyBuf` ignore `tree`. Where v1 returned a `bool`, v2 returns an error:
-nil is verified content, and content that does not verify is
-`bao.ErrVerification`, matched with `errors.Is`.
-
 ## Performance
 
 On amd64 the AVX-512 and AVX2 kernels are selected at runtime from the CPU's
