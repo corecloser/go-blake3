@@ -16,9 +16,9 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/forkcloser/go-blake3/v2"
-	"github.com/forkcloser/go-blake3/v2/internal/kernel"
-	"github.com/forkcloser/go-blake3/v2/internal/refimpl"
+	"go.farcloser.world/blake3/v2"
+	"go.farcloser.world/blake3/v2/internal/kernel"
+	"go.farcloser.world/blake3/v2/internal/refimpl"
 )
 
 // inputLengths are the lengths walked: each boundary, one step either side.

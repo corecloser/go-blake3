@@ -14,7 +14,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/forkcloser/go-blake3/v2/bao"
+	"go.farcloser.world/blake3/v2/bao"
 )
 
 // dataLengths are the lengths walked for a group size: each chunk boundary

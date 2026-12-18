@@ -3,7 +3,7 @@ package kernel_test
 import (
 	"testing"
 
-	"github.com/forkcloser/go-blake3/v2/internal/kernel"
+	"go.farcloser.world/blake3/v2/internal/kernel"
 )
 
 // FuzzCompressBuffer: whatever the bytes and their count up to a SIMD group,

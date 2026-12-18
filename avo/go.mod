@@ -1,4 +1,4 @@
-module github.com/forkcloser/go-blake3/avo
+module go.farcloser.world/blake3/avo
 
 go 1.27.0
 

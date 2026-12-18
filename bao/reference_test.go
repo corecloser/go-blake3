@@ -15,7 +15,7 @@ import (
 	"encoding/binary"
 	"math/bits"
 
-	"github.com/forkcloser/go-blake3/v2/internal/refimpl"
+	"go.farcloser.world/blake3/v2/internal/refimpl"
 )
 
 const (
