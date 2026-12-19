@@ -1,0 +1,22 @@
+description: "BLAKE3 for Go: hashing, keyed hashing, key derivation, extendable output and Bao verified streaming, with AVX-512 and AVX2 kernels on amd64 and pure Go everywhere else"
+topics:
+  - assembly
+  - avo
+  - avx2
+  - avx512
+  - bao
+  - blake3
+  - checksum
+  - cryptographic-hash
+  - cryptography
+  - go
+  - go-library
+  - golang
+  - hash
+  - hash-function
+  - hashing
+  - key-derivation
+  - keyed-hash
+  - merkle-tree
+  - simd
+  - xof
