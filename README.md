@@ -17,7 +17,7 @@ and where the two have since parted is recorded in
 go get go.farcloser.world/blake3/v2
 ```
 
-Go 1.26 or later. The one dependency is `golang.org/x/sys`, for CPU feature
+Go 1.27 or later. The one dependency is `golang.org/x/sys`, for CPU feature
 detection on amd64 and arm64.
 
 ## Packages
