@@ -6,8 +6,8 @@
 // What every function computes is fixed by the BLAKE3 specification and
 // pinned by the official test vectors. On amd64 the
 // AVX-512 and AVX2 kernels are selected at runtime from the CPU's features,
-// with the pure-Go code as the fallback everywhere; every path produces
-// identical results.
+// and on arm64 the NEON ones, with the pure-Go code as the fallback
+// everywhere; every path produces identical results.
 //
 // Functions that take pointers read (and, where documented, write) through
 // them only for the duration of the call. Nothing here is safe for concurrent
@@ -54,8 +54,9 @@ func Width() int {
 // away. Both are counts of MaxSIMD-chunk groups measured for each path, and
 // no path's figures serve another: in pure Go a grain of one group from a
 // group and a half; under the AVX-512 kernels of eight from twelve; under
-// the AVX2 ones of two, from sixteen. A caller spreading trees of its own
-// across goroutines should do so from the floor, a grain to each.
+// the AVX2 ones of two, from sixteen; under the NEON ones of two, from
+// twelve. A caller spreading trees of its own across goroutines should do so
+// from the floor, a grain to each.
 func ParallelGrain() int {
 	grain, _ := spread()
 
@@ -151,13 +152,13 @@ func eigentree(buf []byte, key *[8]uint32, counter uint64, flags uint32, dealt b
 		if len(buf) < MaxSIMD*ChunkSize && (simdReadsFullBuffer || cap(buf) < MaxSIMD*ChunkSize) {
 			// CompressBuffer takes a full-size array. A short tree could be
 			// served by reinterpreting buf's spare capacity as that array,
-			// but on amd64 the SIMD kernels read all 16 KiB of it, and the
-			// bytes past len(buf) are memory the caller never handed over —
-			// another goroutine may be writing them, a race no detector
-			// sees through assembly. So on those hosts a short tree is
-			// copied into a stack scratch buffer; the generic path reads
-			// only buflen and takes the reinterpretation when the capacity
-			// is there.
+			// but the SIMD kernels read it past buflen, all 16 KiB of it on
+			// amd64, and the bytes past len(buf) are memory the caller never
+			// handed over — another goroutine may be writing them, a race
+			// no detector sees through assembly. So on those hosts a short
+			// tree is copied into a stack scratch buffer; the generic path
+			// reads only buflen and takes the reinterpretation when the
+			// capacity is there.
 			var tmp [MaxSIMD * ChunkSize]byte
 			return CompressBuffer(&tmp, copy(tmp[:], buf), key, counter, flags)
 		}

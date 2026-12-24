@@ -10,38 +10,52 @@ test: simd-info do::test::go::unit do::test::go::race do::test::go::cover
 security: do::security::default
 bench: do::perf::go::bench
 
-# avo lives in its own module (avo/go.mod) so it never enters the main
-# module's graph — do not fold it into the root go.mod.
-[doc('Verify internal/kernel/compress_amd64.s is the exact output of avo/gen.go')]
+# The generators live in their own module (avo/go.mod) so that avo never
+# enters the main module's graph — do not fold it into the root go.mod.
+[doc('Verify internal/kernel/compress_amd64.s and compress_arm64.s are the exact output of their generators under avo/')]
 lint-generated:
     #!/usr/bin/env bash
     set -euo pipefail
     # avo embeds its -out argument in the generated header, so a byte-exact
     # comparison must regenerate with the exact command `just gen` runs.
-    tmp=$(mktemp "${TMPDIR:-/tmp}/blake3-avo.XXXXXX")
+    tmp=$(mktemp -d "${TMPDIR:-/tmp}/blake3-gen.XXXXXX")
     # shellcheck disable=SC2329 # invoked via trap, not dead code
     restore() {
-        cp "$tmp" internal/kernel/compress_amd64.s
-        rm -f "$tmp"
+        for arch in amd64 arm64; do
+            cp "$tmp/$arch.s" "internal/kernel/compress_$arch.s"
+        done
+        rm -rf "$tmp"
     }
+    for arch in amd64 arm64; do
+        cp "internal/kernel/compress_$arch.s" "$tmp/$arch.s"
+    done
     trap restore EXIT
-    cp internal/kernel/compress_amd64.s "$tmp"
     go generate ./internal/kernel
-    if ! cmp -s "$tmp" internal/kernel/compress_amd64.s; then
-        echo "internal/kernel/compress_amd64.s does not match the output of avo/gen.go — run 'just gen'" >&2
+    for arch in amd64 arm64; do
+        if ! cmp -s "$tmp/$arch.s" "internal/kernel/compress_$arch.s"; then
+            echo "internal/kernel/compress_$arch.s does not match the output of its generator under avo/ — run 'just gen'" >&2
+            exit 1
+        fi
+    done
+    # The dispatcher (internal/kernel/cpu.go, cpu_arm64.go) asks the CPU for
+    # the extensions the kernels need, and each generator writes what a
+    # routine needs above it. A kernel that comes to need another one fails
+    # here until the dispatcher asks for it and this list says so.
+    requires() {
+        sed -n 's|^// Requires: ||p' "internal/kernel/compress_$1.s" | tr ',' '\n' | tr -d ' ' | sort -u | tr '\n' ' '
+    }
+    needs=$(requires amd64)
+    if [ "$needs" != "AVX AVX2 AVX512BW AVX512F " ]; then
+        echo "the amd64 kernels require '$needs', not the extensions internal/kernel/cpu.go checks (AVX2; AVX512F and AVX512BW)" >&2
         exit 1
     fi
-    # The dispatcher (internal/kernel/cpu.go) asks the CPU for the extensions
-    # the kernels need, and avo writes what each needs above it. A kernel
-    # that comes to need another one fails here until cpu.go asks for it and
-    # this list says so.
-    needs=$(sed -n 's|^// Requires: ||p' internal/kernel/compress_amd64.s | tr ',' '\n' | tr -d ' ' | sort -u | tr '\n' ' ')
-    if [ "$needs" != "AVX AVX2 AVX512BW AVX512F " ]; then
-        echo "the kernels require '$needs', not the extensions internal/kernel/cpu.go checks (AVX2; AVX512F and AVX512BW)" >&2
+    needs=$(requires arm64)
+    if [ "$needs" != "ASIMD " ]; then
+        echo "the arm64 kernels require '$needs', not the extension internal/kernel/cpu_arm64.go checks (ASIMD)" >&2
         exit 1
     fi
 
-[doc('Regenerate internal/kernel/compress_amd64.s from avo/gen.go')]
+[doc('Regenerate internal/kernel/compress_amd64.s and compress_arm64.s from their generators under avo/')]
 gen:
     go generate ./internal/kernel
 
@@ -53,8 +67,12 @@ simd-info:
     set -euo pipefail
     arch="$(go env GOHOSTARCH)"
     echo "host: $(go env GOHOSTOS)/$arch"
+    if [ "$arch" = "arm64" ]; then
+        echo "simd: neon available (Advanced SIMD, which every arm64 host has)"
+        exit 0
+    fi
     if [ "$arch" != "amd64" ]; then
-        echo "simd: none (the assembly is amd64-only; this host runs the generic implementation)"
+        echo "simd: none (the assembly is amd64 and arm64 only; this host runs the generic implementation)"
         exit 0
     fi
     if [ -r /proc/cpuinfo ]; then
@@ -117,40 +135,89 @@ bench-amd64 count="6":
         GODEBUG="$debug" go test -run '^$' -bench . -benchmem -count "{{ count }}" . | tee "$out/$path.txt"
     done
 
-# One amd64 dispatch arm, required. The verify legs run whatever kernels their
-# host has and assert nothing about which arm ran; here GODEBUG picks it
+# The arm64 figures (README, "Performance"): the NEON kernels and the pure Go
+# on one host, the second selected through GODEBUG as test-isa does. Any
+# arm64 host has both, so this runs wherever it is asked to, a workstation
+# with other work on it included: one test binary, and the two arms in turn,
+# round after round, so that what else the host is doing weighs on both
+# alike. The figures are that host's, on that day.
+[doc("Benchmark the root package on the NEON and pure-Go paths, in alternating rounds (arm64 only)")]
+bench-arm64 rounds="6":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    host="$(go env GOHOSTOS)/$(go env GOHOSTARCH)"
+    if [ "$(go env GOHOSTARCH)" != "arm64" ]; then
+        echo "bench-arm64: arm64 only; this host is $host" >&2
+        exit 1
+    fi
+    model=$(sysctl -n machdep.cpu.brand_string 2> /dev/null || grep -m1 'model name' /proc/cpuinfo 2> /dev/null | sed 's/^[^:]*: *//' || true)
+    out="${LIMEN_BUILD:-.build}/bench"
+    mkdir -p "$out"
+    {
+        echo "host: ${model:-unknown} ($host)"
+        echo "go: $(go version)"
+        echo "commit: $(git rev-parse HEAD)"
+        echo "date: $(date -u +%Y-%m-%d)"
+        echo "rounds: {{ rounds }}"
+    } | tee "$out/host.txt"
+    go test -c -o "$out/blake3.test" .
+    : > "$out/neon.txt"
+    : > "$out/generic.txt"
+    for round in $(seq "{{ rounds }}"); do
+        for path in neon generic; do
+            case $path in
+                neon) debug="" ;;
+                generic) debug="cpu.asimd=off" ;;
+            esac
+            echo "▶ bench-arm64: round $round, $path (GODEBUG=$debug)"
+            GODEBUG="$debug" "$out/blake3.test" -test.run '^$' -test.bench . -test.benchmem -test.timeout 30m | tee -a "$out/$path.txt"
+        done
+    done
+
+# One dispatch arm, required. The verify legs run whatever kernels their host
+# has and assert nothing about which arm ran; here GODEBUG picks it
 # (golang.org/x/sys/cpu honours cpu.<feature>=off) and BLAKE3_REQUIRE_ISA makes
-# TestRequiredISA fail unless that arm was taken. avx2 turns avx512f off, so an
-# AVX-512 host still runs the AVX2 kernels; generic turns both off, so the
-# amd64 fallback arms run. avx512 is test-avx512-emulated's: no hosted runner
-# guarantees it. The output is captured verbosely because a passing test
-# leaves no trace otherwise, and the pass is accepted only if TestRequiredISA
-# is among them.
-[doc('Run the suite with one amd64 dispatch arm required: avx2 or generic')]
+# TestRequiredISA fail unless that arm was taken. On amd64, avx2 turns avx512f
+# off, so an AVX-512 host still runs the AVX2 kernels; generic turns both off,
+# so the amd64 fallback arms run. avx512 is test-avx512-emulated's: no hosted
+# runner guarantees it. On arm64, neon is what every host dispatches, and
+# generic turns asimd off, which leaves the pure Go. The Go runtime has no
+# option of that name and says so on stderr in every Go process of that run,
+# "GODEBUG: unknown cpu feature": the line is expected there. The output is
+# captured verbosely because a passing test leaves no trace otherwise, and
+# the pass is accepted only if TestRequiredISA is among them.
+[doc('Run the suite with one dispatch arm required: avx2 or generic on amd64, neon or generic on arm64')]
 test-isa isa:
     #!/usr/bin/env bash
     set -euo pipefail
     arch="$(go env GOHOSTARCH)"
-    if [ "$arch" != "amd64" ]; then
-        echo "test-isa: the dispatch arms exist on amd64 only; this host is $arch" >&2
-        exit 1
-    fi
-    case "{{ isa }}" in
-        avx2) debug="cpu.avx512f=off" ;;
-        generic) debug="cpu.avx512f=off,cpu.avx2=off" ;;
+    isa="{{ isa }}"
+    case "$arch/$isa" in
+        amd64/avx2) debug="cpu.avx512f=off" ;;
+        amd64/generic) debug="cpu.avx512f=off,cpu.avx2=off" ;;
+        arm64/neon) debug="" ;;
+        arm64/generic) debug="cpu.asimd=off" ;;
+        amd64/*)
+            echo "test-isa: on amd64 the arm is avx2 or generic, not $isa" >&2
+            exit 1
+            ;;
+        arm64/*)
+            echo "test-isa: on arm64 the arm is neon or generic, not $isa" >&2
+            exit 1
+            ;;
         *)
-            echo "test-isa: the arm is avx2 or generic, not {{ isa }}" >&2
+            echo "test-isa: the dispatch arms exist on amd64 and arm64 only; this host is $arch" >&2
             exit 1
             ;;
     esac
     out="${LIMEN_BUILD:-.build}/isa"
     mkdir -p "$out"
-    GODEBUG="$debug" BLAKE3_REQUIRE_ISA="{{ isa }}" GOTESTSUM_FORMAT=standard-verbose just do test go unit | tee "$out/{{ isa }}.log"
-    grep -q '^--- PASS: TestRequiredISA' "$out/{{ isa }}.log" || {
+    GODEBUG="$debug" BLAKE3_REQUIRE_ISA="$isa" GOTESTSUM_FORMAT=standard-verbose just do test go unit | tee "$out/$isa.log"
+    grep -q '^--- PASS: TestRequiredISA' "$out/$isa.log" || {
         echo "test-isa: the tests passed but TestRequiredISA did not run" >&2
         exit 1
     }
-    echo "test-isa: the suite passed with the {{ isa }} arm required"
+    echo "test-isa: the suite passed with the $isa arm required"
 
 # The AVX-512 kernels run only on an amd64 host with avx512f, which GitHub's
 # ubuntu runners have on some runs and not others. Intel SDE executes a binary

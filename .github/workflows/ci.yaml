@@ -78,8 +78,40 @@ jobs:
           ISA: ${{ matrix.isa }}
         run: just test-isa "$ISA"
 
+  # Project job: the two arm64 dispatch arms, each required by name, on Linux
+  # and Windows. The verify legs take the NEON kernels there and assert
+  # nothing; this one requires them, then turns them off and requires the
+  # pure Go. macOS has no leg here, a runner there being often not to be had:
+  # its verify leg holds both, TestAMacTakesTheKernels the NEON kernels and
+  # the second process of TestDifferentialGeneric, by name, the pure Go.
+  isa-arm64:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04-arm, windows-11-arm]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install hermetic (pinned, verified)
+        uses: ./.github/actions/setup-hermetic
+
+      - name: The NEON arm
+        run: just test-isa neon
+
+      - name: The pure-Go arm
+        run: just test-isa generic
+
   gate:
-    needs: [limen, avx512, isa]
+    needs: [limen, avx512, isa, isa-arm64]
     # always(), and the result asserted explicitly. Without always() a failed
     # or cancelled dependency SKIPS this job instead of failing it, and a
     # skipped required check does not block a merge — branch protection that
@@ -97,7 +129,8 @@ jobs:
           RESULT: ${{ needs.limen.result }}
           AVX512: ${{ needs.avx512.result }}
           ISA: ${{ needs.isa.result }}
+          ISA_ARM64: ${{ needs.isa-arm64.result }}
         shell: bash
         run: |
-          printf 'limen: %s\navx512: %s\nisa: %s\n' "$RESULT" "$AVX512" "$ISA"
-          [ "$RESULT" = "success" ] && [ "$AVX512" = "success" ] && [ "$ISA" = "success" ]
+          printf 'limen: %s\navx512: %s\nisa: %s\nisa-arm64: %s\n' "$RESULT" "$AVX512" "$ISA" "$ISA_ARM64"
+          [ "$RESULT" = "success" ] && [ "$AVX512" = "success" ] && [ "$ISA" = "success" ] && [ "$ISA_ARM64" = "success" ]

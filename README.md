@@ -3,7 +3,7 @@
 [BLAKE3](https://github.com/BLAKE3-team/BLAKE3) for Go: hashing, keyed
 hashing, key derivation, extendable output, and
 [Bao](https://github.com/oconnor663/bao) verified streaming, with AVX-512 and
-AVX2 kernels on amd64 and pure Go everywhere else.
+AVX2 kernels on amd64, NEON kernels on arm64, and pure Go everywhere else.
 
 This module began as a fork of
 [lukechampine/blake3](https://github.com/lukechampine/blake3)
@@ -17,8 +17,8 @@ and where the two have since parted is recorded in
 go get go.farcloser.world/blake3/v2
 ```
 
-Go 1.26 or later. The one dependency is `golang.org/x/sys`, for CPU feature
-detection on amd64.
+Go 1.27 or later. The one dependency is `golang.org/x/sys`, for CPU feature
+detection on amd64 and arm64.
 
 ## Packages
 
@@ -209,14 +209,44 @@ output at 1 MiB runs at 7.3, 6.7 and 1.9, the two SIMD paths near equal there.
 Inputs of a chunk or less never reach the kernels and cost the same on every
 path. A `Write` of up to 24 KiB allocates nothing on any path, nor one of up
 to 32 KiB, io.Copy's size, under the SIMD kernels; in pure Go io.Copy's
-writes are dealt out to goroutines, and allocate. On arm64 the pure-Go code
-is the whole story: an Apple M5 Pro hashes 1 MiB at 4.5 GB/s and reads 1 MiB
-of XOF at 5.1, with many cores to deal the tree out to.
+writes are dealt out to goroutines, and allocate.
+
+On arm64 the NEON kernels are dispatched on every host. A kernel takes eight
+chunks, or four; a lone chunk and a single block go to scalar assembly; and a
+write's trees go to goroutines from 192 KiB. Medians of 6 rounds of
+`just bench-arm64` on 2026-12-24, an Apple M5 Pro (6 super and 12
+performance cores), Go 1.27.5: the NEON kernels as dispatched and the same
+binary with `GODEBUG=cpu.asimd=off` (pure Go), in alternating rounds, on a
+machine doing little else: its load average was 2 to 7 over the run, and no
+figure's range is wider than an eighth of its median.
+
+| Benchmark | NEON | pure Go |
+| --- | ---: | ---: |
+| `Write`, io.Copy's 32 KiB, per KiB | 266 ns | 829 ns |
+| `WriteSizes/4096` | 1.08 µs | 5.04 µs |
+| `WriteSizes/32768` | 8.50 µs | 26.53 µs |
+| `WriteSizes/131072` | 33.92 µs | 54.34 µs |
+| `WriteSizes/1048576` | 74.00 µs | 231.5 µs |
+| `XOF/65536` | 16.47 µs | 33.09 µs |
+| `XOF/1048576` | 71.58 µs | 191.0 µs |
+| `Sum256/64` | 61 ns | 69 ns |
+| `Sum256/1024` | 717 ns | 1.07 µs |
+| `Sum256/1048576` | 82.89 µs | 233.1 µs |
+
+By the median of the rounds' own ratios, the NEON kernels are 4.4 to 4.7
+times as fast as the pure Go on one core (writes of 4 to 24 KiB). Past
+that the pure Go is dealt out to goroutines and the NEON kernels, until 192
+KiB, are not: 3.1 times at io.Copy's 32 KiB, 2.3 at 64 KiB, 1.6 at 128 KiB;
+and 3.1 times at 1 MiB, with both spread over the cores. XOF output is 2.0
+times as fast at 64 KiB and 2.7 at 1 MiB; a 64-byte input 1.1 times and a
+chunk 1.5, on the scalar assembly. In throughput the medians are 3.8 GB/s
+on one core against 0.8, and 14.2 against 4.5 hashing 1 MiB.
 
 `just bench` runs the benchmarks on the host; `just bench-amd64` runs the
 three paths on a linux/amd64 host with AVX-512, and the `bench` workflow does
-the same on a runner when one with `avx512f` is drawn. A cloud runner is one
-machine on one day; the artifact of a run is its raw output.
+the same on a runner when one with `avx512f` is drawn; `just bench-arm64`
+runs the two paths on any arm64 host. A cloud runner is one machine on one
+day; the artifact of a run is its raw output.
 
 ## Correctness
 
@@ -225,39 +255,49 @@ BLAKE3 team's published test vectors, at the lengths they cover, and a port
 of the specification's reference implementation
 (`internal/refimpl`), at every length and output offset the bounded walks
 visit; Bao is held to its reference encoder, the Bao golden files and abao's
-chunk-group vectors. Five fuzz targets drive the kernels, the write scheduler,
+chunk-group vectors. Six fuzz targets drive the kernels, the write scheduler,
 the restoring of a marshaled state and the Bao decoders, and the race detector
-runs the suite.
+runs the suite. On arm64 the NEON kernels' results are also compared with the
+pure Go's, computed by the same test binary in a second process, at every
+chunk length and around every block, chunk and kernel-width boundary. On
+Linux and macOS the kernels read and write buffers that end at an inaccessible
+page, so a read or a write past the end is a fault.
 
 Every dispatch arm runs on every CI run, and is asserted by name: the AVX-512
 kernels under Intel SDE's emulation, on a runner whose own CPU may lack them;
 the AVX2 kernels alone, and the pure-Go arms, forced through `GODEBUG` on
-amd64; and pure Go natively on arm64. The suite runs on Linux (amd64, arm64),
-Windows (amd64, arm64) and macOS (arm64). The amd64 assembly is generated
-from `avo/gen.go`, regenerated and compared on every lint, and passes
-`go vet`.
+amd64; and on arm64 the NEON kernels, then the pure Go forced the same way,
+on Linux and Windows. On macOS the suite itself requires the NEON kernels,
+and requires by name the pure Go of the second process it holds them to.
+The suite runs on Linux (amd64, arm64),
+Windows (amd64, arm64) and macOS (arm64). The assembly is generated, amd64's
+from `avo/gen.go` and arm64's from `avo/arm64/gen.go`, regenerated and
+compared on every lint, and passes `go vet`.
 
 ## Limitations
 
-- A single block, 64 bytes or less, is compressed in Go on every path; the
-  kernels start at two chunks. Inputs of a chunk or less are the same speed
-  everywhere.
-- The kernels compute a full group of sixteen chunks whatever they are
+- On amd64 a single block, 64 bytes or less, is compressed in Go on every
+  path; the kernels start at two chunks, and inputs of a chunk or less are
+  the same speed everywhere. On arm64 a single block and a lone chunk go to
+  scalar assembly, not to NEON.
+- The amd64 kernels compute a full group of sixteen chunks whatever they are
   handed. `Write` hands them whole groups while hashing, but the group held
   back at `Sum`, and Bao chunk groups below sixteen chunks, pay a whole kernel
-  for what they hold.
-- Each kernel inlines all seven rounds, so the generated assembly is long;
-  one routine for both instruction sets would be smaller, at some cost.
+  for what they hold. The NEON kernels take four chunks or eight, and pay to
+  the next multiple of four.
+- Each amd64 kernel inlines all seven rounds, so the generated assembly is
+  long; one routine for both instruction sets would be smaller, at some cost.
 - No 32-bit or WebAssembly target is tested.
 
 ## Development
 
 Every task runs through `just`: `just lint` and `just test` are the whole
-gate; `just gen` regenerates the assembly from `avo/gen.go` (its own module,
-so avo never enters the library's dependency graph) and `just lint-generated`
-proves the committed file is its output; `just test-isa avx2` and
-`just test-isa generic` require one amd64 arm; `just test-avx512-emulated`
-runs the kernel and root tests under Intel SDE. The tooling is the
+gate; `just gen` regenerates the assembly from `avo/gen.go` and
+`avo/arm64/gen.go` (their own module, so avo never enters the library's
+dependency graph) and `just lint-generated` proves the committed files are
+their output; `just test-isa avx2` and `just test-isa generic` require one
+amd64 arm, `just test-isa neon` and `just test-isa generic` one arm64 arm;
+`just test-avx512-emulated` runs the kernel and root tests under Intel SDE. The tooling is the
 organization's; see
 [CONTRIBUTING](https://github.com/corecloser/.github/blob/main/.github/CONTRIBUTING.md).
 

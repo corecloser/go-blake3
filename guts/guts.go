@@ -5,8 +5,9 @@
 //
 // What every function computes is fixed by the BLAKE3 specification and
 // pinned by the official test vectors. On amd64 the AVX-512 and AVX2 kernels
-// are selected at runtime from the CPU's features, with the pure-Go code as
-// the fallback everywhere; every path produces identical results.
+// are selected at runtime from the CPU's features, and on arm64 the NEON
+// ones, with the pure-Go code as the fallback everywhere; every path
+// produces identical results.
 //
 // The functions set the flags that say where a node sits in the tree:
 // CompressChunk sets FlagChunkStart and FlagChunkEnd, ParentNode FlagParent,
@@ -99,9 +100,9 @@ func CompressChunk(chunk []byte, key *[8]uint32, counter uint64, flags uint32) N
 
 // CompressBuffer compresses the first buflen bytes of buf, up to MaxSIMD
 // chunks starting at counter, and returns their root node. buf must be a
-// complete array the caller owns: on amd64 the SIMD kernels read all of it
-// whatever buflen says, so a shorter slice reinterpreted as the array would
-// be read past its length.
+// complete array the caller owns: the SIMD kernels read it past buflen, all
+// of it on amd64, so a shorter slice reinterpreted as the array would be
+// read past its length.
 func CompressBuffer(buf *[MaxSIMD * ChunkSize]byte, buflen int, key *[8]uint32, counter uint64, flags uint32) Node {
 	return kernel.CompressBuffer(buf, buflen, key, counter, flags)
 }
