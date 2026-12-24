@@ -17,6 +17,7 @@ adapted to the fork; nothing is merged from upstream.
 | [`8ffa00b`](https://github.com/lukechampine/blake3/commit/8ffa00b6aff8abadbba0655160e07e214744f809) | https://github.com/corecloser/go-blake3/issues/232 | The seven rounds as one subroutine the NEON kernels call, not a copy in each. |
 | [`0f08b9b`](https://github.com/lukechampine/blake3/commit/0f08b9b5531f4e18303165a71caa8cbfd4c26645) | https://github.com/corecloser/go-blake3/issues/232 | Its arm64 part: the scalar routines for a single node and for the leading blocks of a chunk, which the one-node paths take on arm64. Not its amd64 chunk-pair routine, `guts.Compress`, `guts.PadBlock`, nor its change to `guts.CompressBuffers`, a function this fork does not have. |
 | [`d3927d1`](https://github.com/lukechampine/blake3/commit/d3927d1a7a5874030a5f522555154bd870e2c6f8) | https://github.com/corecloser/go-blake3/issues/232 | The 8-way NEON kernels for chunks, parents and output blocks. |
+| [`d1036bd`](https://github.com/lukechampine/blake3/commit/d1036bd4ad876593103650ad326d149fd41ec29e) | https://github.com/corecloser/go-blake3/issues/233 | `bao.ExtractSlice` seeks past what lies before the slice when the reader its tree comes from can seek, and reads the last byte of each part it skips. Here nothing after the slice is read either way, an encoding whose header declares 2⁶² bytes or more is read through, and so is a reader from the seek it refuses, where upstream fails. |
 
 ## Not incorporated
 
@@ -42,7 +43,6 @@ adapted to the fork; nothing is merged from upstream.
 | [`997cbea`](https://github.com/lukechampine/blake3/commit/997cbea8b874e1073f2e73696bf15e4891932c0d) | Upstream's README figures. |
 | [`85364d2`](https://github.com/lukechampine/blake3/commit/85364d2e140cf512d965d760913670ababdd1148) | Not ported: a tuning of `2869968`. |
 | [`b2deac5`](https://github.com/lukechampine/blake3/commit/b2deac5d63afd765283710ed9edcf5515e7bf804) | Upstream's README figures. |
-| [`d1036bd`](https://github.com/lukechampine/blake3/commit/d1036bd4ad876593103650ad326d149fd41ec29e) | Not ported: `bao.ExtractSlice` seeking past the subtrees outside a slice when the encoding is an `io.Seeker`. |
 | [`fecf4b2`](https://github.com/lukechampine/blake3/commit/fecf4b21fe11ddafe9b6329c659f251ba1d8093c) | The merge of `d1036bd`: nothing of its own. |
 
 ## Changes upstream does not have

@@ -511,6 +511,15 @@ func (e Encoding) VerifyBuf(data, tree []byte, root [32]byte) error {
 // starts past its first group, makes a slice that does not verify, and no
 // error unless data then ends before the slice's groups are read, which is
 // io.ErrUnexpectedEOF.
+//
+// When the reader the tree comes from, tree for an outboard Encoding and
+// data otherwise, is an io.Seeker that can seek, what lies before the slice
+// is skipped, not read, but for the last byte of each part skipped: an
+// encoding cut short there is io.ErrUnexpectedEOF all the same, and the
+// reader is left where reading would leave it. A reader that refuses a
+// seek, the first as a pipe does or a later one as a file that will not
+// seek past its end, is read from there on: a Seek that fails is taken to
+// have moved nothing.
 func (e Encoding) ExtractSlice(dst io.Writer, data, tree io.Reader, offset, length uint64) error {
 	groupSize := e.groupSize()
 	outboard := e.tree(data, tree)
@@ -524,6 +533,7 @@ func (e Encoding) ExtractSlice(dst io.Writer, data, tree io.Reader, offset, leng
 		length:           length,
 		combinedEncoding: !e.Outboard,
 	}
+
 	// The header is read, held to the request, and only then written: a
 	// request that is refused leaves dst as it was.
 	ext.transfer(outboard, headerSize, false)
@@ -538,6 +548,16 @@ func (e Encoding) ExtractSlice(dst io.Writer, data, tree io.Reader, offset, leng
 	}
 
 	ext.emit(headerSize)
+
+	// An io.Seeker need not be able to seek, a pipe as os.Stdin is one that
+	// cannot: a seek that moves nothing tells, as archive/tar asks. And no
+	// encoding of seekableLen bytes of content or more is in a file: past it
+	// a position would not fit an int64, and the header is lying.
+	if seeker, ok := outboard.(io.Seeker); ok && dataLen < seekableLen {
+		if _, err := seeker.Seek(0, io.SeekCurrent); err == nil {
+			ext.seeker = seeker
+		}
+	}
 
 	ext.offset, ext.length = sliceBounds(offset, length, dataLen)
 	ext.extract(0, dataLen)
@@ -567,6 +587,7 @@ func sliceBounds(offset, length, dataLen uint64) (sliceOffset, sliceLength uint6
 type extractor struct {
 	dst              io.Writer
 	data, outboard   io.Reader
+	seeker           io.Seeker // outboard, when it can seek
 	buf              []byte
 	groupSize        uint64
 	offset, length   uint64
@@ -605,7 +626,13 @@ func (x *extractor) extract(pos, bufLen uint64) {
 	// left of the encoding stays unread.
 	if x.err != nil || pos >= x.offset+x.length {
 		return
-	} else if bufLen <= x.groupSize {
+	}
+
+	if !inSlice && x.skip(x.encoded(bufLen)) {
+		return
+	}
+
+	if bufLen <= x.groupSize {
 		if x.combinedEncoding || inSlice {
 			x.transfer(x.data, bufLen, inSlice)
 		}
@@ -618,6 +645,53 @@ func (x *extractor) extract(pos, bufLen uint64) {
 	mid := uint64(1) << (bits.Len64(bufLen-1) - 1)
 	x.extract(pos, mid)
 	x.extract(pos+mid, bufLen-mid)
+}
+
+// seekableLen is the content length from which ExtractSlice reads an encoding
+// through, whatever its reader: under it, the encoding's own length, header,
+// parents and content, is under 1<<63, and so is every seek in it.
+const seekableLen = 1 << 62
+
+// encoded is how many bytes of the tree's reader the subtree of bufLen bytes
+// of content takes: its parents, and its content too when the tree is
+// interleaved.
+func (x *extractor) encoded(bufLen uint64) uint64 {
+	var size uint64
+	if bufLen > x.groupSize {
+		size = parentSize * ((bufLen+x.groupSize-1)/x.groupSize - 1)
+	}
+
+	if x.combinedEncoding {
+		size += bufLen
+	}
+
+	return size
+}
+
+// skip passes n bytes of the tree's reader without reading them, but for the
+// last, and reports whether it did: a seek past the end succeeds on some
+// readers, and only a read tells that the encoding was cut short. A reader
+// with no seek, or one that refuses this one, as a file may past its end, is
+// left where it is for the walk to read, and is asked for no seek again.
+func (x *extractor) skip(n uint64) bool {
+	if x.seeker == nil {
+		return false
+	}
+
+	if n == 0 {
+		return true
+	}
+
+	// #nosec G115 -- n is under 1<<63: the content is under seekableLen
+	if _, err := x.seeker.Seek(int64(n-1), io.SeekCurrent); err != nil {
+		x.seeker = nil
+
+		return false
+	}
+
+	x.transfer(x.outboard, 1, false)
+
+	return true
 }
 
 // DecodeSlice reads from slice, which must hold a slice encoding for length

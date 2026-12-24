@@ -79,19 +79,19 @@ func FuzzSlices(f *testing.F) {
 		combined, root := (bao.Encoding{Group: g}).EncodeBuf(data)
 		want := refSlice(data, 1024<<g, offset, length)
 
-		var got bytes.Buffer
-		if err := (bao.Encoding{Group: g}).ExtractSlice(
-			&got,
-			bytes.NewReader(combined),
-			nil,
-			offset,
-			length,
-		); err != nil {
-			t.Fatal(err)
-		}
+		// With seeks, and read through: the slice is the same.
+		for name, encoding := range map[string]io.Reader{
+			"seeking":      bytes.NewReader(combined),
+			"read through": sequential{bytes.NewReader(combined)},
+		} {
+			var got bytes.Buffer
+			if err := (bao.Encoding{Group: g}).ExtractSlice(&got, encoding, nil, offset, length); err != nil {
+				t.Fatal(err)
+			}
 
-		if !bytes.Equal(got.Bytes(), want) {
-			t.Fatalf("group %d (%d, %d): the slice is not the specification's", g, offset, length)
+			if !bytes.Equal(got.Bytes(), want) {
+				t.Fatalf("group %d (%d, %d), %s: the slice is not the specification's", g, offset, length, name)
+			}
 		}
 
 		out, err := (bao.Encoding{Group: g}).VerifySlice(want, offset, length, root)
