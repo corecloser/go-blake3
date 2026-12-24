@@ -135,6 +135,45 @@ bench-amd64 count="6":
         GODEBUG="$debug" go test -run '^$' -bench . -benchmem -count "{{ count }}" . | tee "$out/$path.txt"
     done
 
+# The arm64 figures (README, "Performance"): the NEON kernels and the pure Go
+# on one host, the second selected through GODEBUG as test-isa does. Any
+# arm64 host has both, so this runs wherever it is asked to, a workstation
+# with other work on it included: one test binary, and the two arms in turn,
+# round after round, so that what else the host is doing weighs on both
+# alike. The figures are that host's, on that day.
+[doc("Benchmark the root package on the NEON and pure-Go paths, in alternating rounds (arm64 only)")]
+bench-arm64 rounds="6":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    host="$(go env GOHOSTOS)/$(go env GOHOSTARCH)"
+    if [ "$(go env GOHOSTARCH)" != "arm64" ]; then
+        echo "bench-arm64: arm64 only; this host is $host" >&2
+        exit 1
+    fi
+    model=$(sysctl -n machdep.cpu.brand_string 2> /dev/null || grep -m1 'model name' /proc/cpuinfo 2> /dev/null | sed 's/^[^:]*: *//' || true)
+    out="${LIMEN_BUILD:-.build}/bench"
+    mkdir -p "$out"
+    {
+        echo "host: ${model:-unknown} ($host)"
+        echo "go: $(go version)"
+        echo "commit: $(git rev-parse HEAD)"
+        echo "date: $(date -u +%Y-%m-%d)"
+        echo "rounds: {{ rounds }}"
+    } | tee "$out/host.txt"
+    go test -c -o "$out/blake3.test" .
+    : > "$out/neon.txt"
+    : > "$out/generic.txt"
+    for round in $(seq "{{ rounds }}"); do
+        for path in neon generic; do
+            case $path in
+                neon) debug="" ;;
+                generic) debug="cpu.asimd=off" ;;
+            esac
+            echo "▶ bench-arm64: round $round, $path (GODEBUG=$debug)"
+            GODEBUG="$debug" "$out/blake3.test" -test.run '^$' -test.bench . -test.benchmem -test.timeout 30m | tee -a "$out/$path.txt"
+        done
+    done
+
 # One dispatch arm, required. The verify legs run whatever kernels their host
 # has and assert nothing about which arm ran; here GODEBUG picks it
 # (golang.org/x/sys/cpu honours cpu.<feature>=off) and BLAKE3_REQUIRE_ISA makes
