@@ -10,38 +10,52 @@ test: simd-info do::test::go::unit do::test::go::race do::test::go::cover
 security: do::security::default
 bench: do::perf::go::bench
 
-# avo lives in its own module (avo/go.mod) so it never enters the main
-# module's graph — do not fold it into the root go.mod.
-[doc('Verify internal/kernel/compress_amd64.s is the exact output of avo/gen.go')]
+# The generators live in their own module (avo/go.mod) so that avo never
+# enters the main module's graph — do not fold it into the root go.mod.
+[doc('Verify internal/kernel/compress_amd64.s and compress_arm64.s are the exact output of their generators under avo/')]
 lint-generated:
     #!/usr/bin/env bash
     set -euo pipefail
     # avo embeds its -out argument in the generated header, so a byte-exact
     # comparison must regenerate with the exact command `just gen` runs.
-    tmp=$(mktemp "${TMPDIR:-/tmp}/blake3-avo.XXXXXX")
+    tmp=$(mktemp -d "${TMPDIR:-/tmp}/blake3-gen.XXXXXX")
     # shellcheck disable=SC2329 # invoked via trap, not dead code
     restore() {
-        cp "$tmp" internal/kernel/compress_amd64.s
-        rm -f "$tmp"
+        for arch in amd64 arm64; do
+            cp "$tmp/$arch.s" "internal/kernel/compress_$arch.s"
+        done
+        rm -rf "$tmp"
     }
+    for arch in amd64 arm64; do
+        cp "internal/kernel/compress_$arch.s" "$tmp/$arch.s"
+    done
     trap restore EXIT
-    cp internal/kernel/compress_amd64.s "$tmp"
     go generate ./internal/kernel
-    if ! cmp -s "$tmp" internal/kernel/compress_amd64.s; then
-        echo "internal/kernel/compress_amd64.s does not match the output of avo/gen.go — run 'just gen'" >&2
+    for arch in amd64 arm64; do
+        if ! cmp -s "$tmp/$arch.s" "internal/kernel/compress_$arch.s"; then
+            echo "internal/kernel/compress_$arch.s does not match the output of its generator under avo/ — run 'just gen'" >&2
+            exit 1
+        fi
+    done
+    # The dispatcher (internal/kernel/cpu.go, cpu_arm64.go) asks the CPU for
+    # the extensions the kernels need, and each generator writes what a
+    # routine needs above it. A kernel that comes to need another one fails
+    # here until the dispatcher asks for it and this list says so.
+    requires() {
+        sed -n 's|^// Requires: ||p' "internal/kernel/compress_$1.s" | tr ',' '\n' | tr -d ' ' | sort -u | tr '\n' ' '
+    }
+    needs=$(requires amd64)
+    if [ "$needs" != "AVX AVX2 AVX512BW AVX512F " ]; then
+        echo "the amd64 kernels require '$needs', not the extensions internal/kernel/cpu.go checks (AVX2; AVX512F and AVX512BW)" >&2
         exit 1
     fi
-    # The dispatcher (internal/kernel/cpu.go) asks the CPU for the extensions
-    # the kernels need, and avo writes what each needs above it. A kernel
-    # that comes to need another one fails here until cpu.go asks for it and
-    # this list says so.
-    needs=$(sed -n 's|^// Requires: ||p' internal/kernel/compress_amd64.s | tr ',' '\n' | tr -d ' ' | sort -u | tr '\n' ' ')
-    if [ "$needs" != "AVX AVX2 AVX512BW AVX512F " ]; then
-        echo "the kernels require '$needs', not the extensions internal/kernel/cpu.go checks (AVX2; AVX512F and AVX512BW)" >&2
+    needs=$(requires arm64)
+    if [ "$needs" != "ASIMD " ]; then
+        echo "the arm64 kernels require '$needs', not the extension internal/kernel/cpu_arm64.go checks (ASIMD)" >&2
         exit 1
     fi
 
-[doc('Regenerate internal/kernel/compress_amd64.s from avo/gen.go')]
+[doc('Regenerate internal/kernel/compress_amd64.s and compress_arm64.s from their generators under avo/')]
 gen:
     go generate ./internal/kernel
 
@@ -53,8 +67,12 @@ simd-info:
     set -euo pipefail
     arch="$(go env GOHOSTARCH)"
     echo "host: $(go env GOHOSTOS)/$arch"
+    if [ "$arch" = "arm64" ]; then
+        echo "simd: neon available (Advanced SIMD, which every arm64 host has)"
+        exit 0
+    fi
     if [ "$arch" != "amd64" ]; then
-        echo "simd: none (the assembly is amd64-only; this host runs the generic implementation)"
+        echo "simd: none (the assembly is amd64 and arm64 only; this host runs the generic implementation)"
         exit 0
     fi
     if [ -r /proc/cpuinfo ]; then

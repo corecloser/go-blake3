@@ -1,4 +1,4 @@
-//go:build !amd64
+//go:build !amd64 && !arm64
 
 package kernel
 
@@ -10,12 +10,15 @@ import (
 // CompressEigentree.
 const simdReadsFullBuffer = false
 
-// kernelsDispatched: there is no kernel off amd64.
+// kernelsDispatched: there is no kernel off amd64 and arm64.
 func kernelsDispatched() bool { return false }
 
 // spread is ParallelGrain in groups and ParallelFloor in half groups: one
 // group a goroutine from a group and a half, in pure Go.
 func spread() (grain, floorHalves int) { return 1, 3 }
+
+// CompressNode compresses a node into a 16-word output.
+func CompressNode(n Node) [16]uint32 { return compressNodeGeneric(n) }
 
 // CompressBuffer compresses the first buflen bytes of buf, up to MaxSIMD
 // chunks, and returns their root node.

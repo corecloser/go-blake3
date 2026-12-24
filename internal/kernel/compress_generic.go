@@ -4,8 +4,8 @@ import (
 	"math/bits"
 )
 
-// CompressNode compresses a node into a 16-word output.
-func CompressNode(n Node) (out [16]uint32) {
+// compressNodeGeneric is CompressNode in pure Go, on every architecture.
+func compressNodeGeneric(n Node) (out [16]uint32) {
 	g := func(a, b, c, d, mx, my uint32) (uint32, uint32, uint32, uint32) {
 		a += b + mx
 		d = bits.RotateLeft32(d^a, -16)

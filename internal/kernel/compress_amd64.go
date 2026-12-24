@@ -25,6 +25,9 @@ func spread() (grain, floorHalves int) {
 	return 1, 3
 }
 
+// CompressNode compresses a node into a 16-word output.
+func CompressNode(n Node) [16]uint32 { return compressNodeGeneric(n) }
+
 //go:noescape
 func compressChunksAVX512(cvs *[16][8]uint32, buf *[16 * ChunkSize]byte, key *[8]uint32, counter uint64, flags uint32)
 
