@@ -11,10 +11,10 @@
 pins:
   - name: intel-sde
     renovate: manual
-    version: 10.13.1-2026-07-28
-    url: https://downloadmirror.intel.com/924984/sde-external-${version}-lin.tar.xz
-    verify: cms https://downloadmirror.intel.com/924984/sde-external-${version}-lin.tar.xz.sig ^CN=Intel\sCorporation,O=Intel\sCorporation, http://crt.sectigo.com/SectigoPublicCodeSigningRootR46.p7c 7e76260ae69a55d3f060b0fd18b2a8c01443c87b60791030c9fa0b0585101a38
+    version: 10.17.0-2026-12-02
+    url: https://downloadmirror.intel.com/934942/sde-external-${version}-lin.tar.xz
+    verify: cms https://downloadmirror.intel.com/934942/sde-external-${version}-lin.tar.xz.sig ^CN=Intel\sCorporation,O=Intel\sCorporation, http://crt.sectigo.com/SectigoPublicCodeSigningRootR46.p7c 7e76260ae69a55d3f060b0fd18b2a8c01443c87b60791030c9fa0b0585101a38
     digest:
-      version: 10.13.1-2026-07-28
-      source: a7c6be0212726bbd7afcaecd88b1a9d4b046365ae4b1db54fecfe832c4080438
-      sha256: 94e97d623fec54385686e1e7ba65ebc9941748c05ee451423948334892bf2b50
+      version: 10.17.0-2026-12-02
+      source: 738c183d80c4e8a2447f38cc52c3371a1786b619f3b3c9bdb83e896896c65534
+      sha256: 3e09681a4580a9385fb9446b949797ac2a36478aa0af6486ccab96481361035c
