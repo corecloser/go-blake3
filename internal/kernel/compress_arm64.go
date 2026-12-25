@@ -63,6 +63,18 @@ func CompressNode(n Node) (out [16]uint32) {
 	return out
 }
 
+// Compress is CompressNode for a node given by its fields, which it does
+// not copy.
+func Compress(out *[16]uint32, cv *[8]uint32, block *[16]uint32, counter uint64, blockLen, flags uint32) {
+	if !haveNEON {
+		*out = compressNodeGeneric(Node{CV: *cv, Block: *block, Counter: counter, BlockLen: blockLen, Flags: flags})
+
+		return
+	}
+
+	compressNodeARM64(out, cv, block, counter, blockLen, flags)
+}
+
 // compressChunks stores the chaining values of the first n chunks of buf in
 // cvs. The kernels take four chunks or eight, so they read buf, and write
 // cvs, up to the next multiple of four past n; a lone last chunk is

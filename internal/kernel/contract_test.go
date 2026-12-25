@@ -128,6 +128,14 @@ func TestContractCompressNode(t *testing.T) {
 			t.Fatalf("node %d: CompressNode differs from the specification", i)
 		}
 
+		var fields [16]uint32
+
+		kernel.Compress(&fields, &n.CV, &n.Block, n.Counter, n.BlockLen, n.Flags)
+
+		if fields != want {
+			t.Fatalf("node %d: Compress differs from the specification", i)
+		}
+
 		cv := kernel.ChainingValue(n)
 		if !bytes.Equal(cvBytes(cv), cvBytes(first8(want))) {
 			t.Fatalf("node %d: ChainingValue is not the first eight words", i)

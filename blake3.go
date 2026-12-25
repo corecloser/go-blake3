@@ -562,21 +562,26 @@ func Sum256(b []byte) (out [32]byte) {
 // Sum512 returns the first 64 bytes of the BLAKE3 output of b: the digest,
 // then the next 32 bytes of the XOF.
 func Sum512(b []byte) (out [64]byte) {
-	var n kernel.Node
+	var (
+		n     kernel.Node
+		words [16]uint32
+	)
 
 	switch {
 	case len(b) <= kernel.BlockSize:
 		// What the next case computes, without CompressChunk: a block is
 		// one compression, and this is the faster way to it.
-		var block [64]byte
-		copy(block[:], b)
+		var padded [64]byte
+		copy(padded[:], b)
 
-		return kernel.WordsToBytes(kernel.CompressNode(kernel.Node{
-			CV:       kernel.IV,
-			Block:    kernel.BytesToWords(block),
-			BlockLen: uint32(len(b)), // #nosec G115 -- this case holds at most BlockSize bytes
-			Flags:    kernel.FlagChunkStart | kernel.FlagChunkEnd | kernel.FlagRoot,
-		}))
+		block := kernel.BytesToWords(padded)
+		kernel.Compress(
+			&words, &kernel.IV, &block, 0,
+			uint32(len(b)), // #nosec G115 -- this case holds at most BlockSize bytes
+			kernel.FlagChunkStart|kernel.FlagChunkEnd|kernel.FlagRoot,
+		)
+
+		return kernel.WordsToBytes(words)
 	case len(b) <= kernel.ChunkSize:
 		// What rootOf computes, without the call: for a chunk of a few
 		// blocks, a node handed back once more is a cost that shows.
@@ -586,7 +591,9 @@ func Sum512(b []byte) (out [64]byte) {
 		n = rootOf(b, &kernel.IV, 0)
 	}
 
-	return kernel.WordsToBytes(kernel.CompressNode(n))
+	kernel.Compress(&words, &n.CV, &n.Block, n.Counter, n.BlockLen, n.Flags)
+
+	return kernel.WordsToBytes(words)
 }
 
 // Sum256Keyed returns the keyed BLAKE3 hash of b under key: a MAC.
