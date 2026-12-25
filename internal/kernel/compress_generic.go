@@ -112,15 +112,11 @@ func ChainingValue(n Node) (cv [8]uint32) {
 	return cv
 }
 
-func compressBufferGeneric(
-	buf *[MaxSIMD * ChunkSize]byte,
-	buflen int,
-	key *[8]uint32,
-	counter uint64,
-	flags uint32,
-) (n Node) {
-	if buflen <= ChunkSize {
-		return CompressChunk(buf[:buflen], key, counter, flags)
+// compressBufferGeneric is CompressBuffer in pure Go, on every architecture:
+// buf is at most MaxSIMD chunks, and nothing past it is read.
+func compressBufferGeneric(buf []byte, key *[8]uint32, counter uint64, flags uint32) (n Node) {
+	if len(buf) <= ChunkSize {
+		return CompressChunk(buf, key, counter, flags)
 	}
 
 	var (
@@ -128,8 +124,8 @@ func compressBufferGeneric(
 		numCVs uint64
 	)
 
-	for i := 0; i < buflen; i += ChunkSize {
-		chunk := buf[i:min(i+ChunkSize, buflen)]
+	for i := 0; i < len(buf); i += ChunkSize {
+		chunk := buf[i:min(i+ChunkSize, len(buf))]
 		cvs[numCVs] = ChainingValue(CompressChunk(chunk, key, counter+numCVs, flags))
 		numCVs++
 	}

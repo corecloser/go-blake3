@@ -25,6 +25,7 @@ import (
 	"math"
 	"math/bits"
 	"math/rand/v2"
+	"sync"
 	"testing"
 
 	"go.farcloser.world/blake3/v2/internal/kernel"
@@ -125,6 +126,14 @@ func TestContractCompressNode(t *testing.T) {
 		want := refimpl.Compress(&n.CV, n.Block, n.Counter, n.BlockLen, n.Flags)
 		if got := kernel.CompressNode(n); got != want {
 			t.Fatalf("node %d: CompressNode differs from the specification", i)
+		}
+
+		var fields [16]uint32
+
+		kernel.Compress(&fields, &n.CV, &n.Block, n.Counter, n.BlockLen, n.Flags)
+
+		if fields != want {
+			t.Fatalf("node %d: Compress differs from the specification", i)
 		}
 
 		cv := kernel.ChainingValue(n)
@@ -231,6 +240,64 @@ func TestContractCompressEigentree(t *testing.T) {
 			t.Errorf("CompressEigentree accepted %d bytes", n)
 		}
 	}
+}
+
+// TestContractCompressGroup: the specification's tree over at most a group
+// of chunks, the last of them whole or not, whatever the slice's capacity,
+// and from several goroutines at once: what one call copies for the kernels
+// is no other call's.
+func TestContractCompressGroup(t *testing.T) {
+	t.Parallel()
+
+	data := testData(kernel.MaxSIMD * kernel.ChunkSize)
+	lengths := []int{
+		0, 1, kernel.BlockSize, kernel.ChunkSize - 1, kernel.ChunkSize, kernel.ChunkSize + 1,
+		2 * kernel.ChunkSize, 3*kernel.ChunkSize + 5, 4 * kernel.ChunkSize, 5 * kernel.ChunkSize,
+		8 * kernel.ChunkSize, 8*kernel.ChunkSize + 1, 15 * kernel.ChunkSize, len(data) - 1, len(data),
+	}
+
+	var wg sync.WaitGroup
+
+	for g := range 4 {
+		wg.Go(func() {
+			// Each goroutine its own tree: a counter and a mode.
+			counter := uint64(g) << 33
+			flags := uint32(g%2) * kernel.FlagKeyedHash
+
+			want := make([][8]uint32, len(lengths))
+			for i, n := range lengths {
+				want[i] = refSubtree(data[:n], testKey, counter, flags).ChainingValue()
+			}
+
+			for range 50 {
+				for i, n := range lengths {
+					// With the rest of data behind it, and with nothing.
+					for _, in := range [][]byte{data[:n], data[:n:n]} {
+						if got := kernel.CompressGroup(
+							in,
+							&testKey,
+							counter,
+							flags,
+						); kernel.ChainingValue(
+							got,
+						) != want[i] {
+							t.Errorf(
+								"%d bytes (cap %d), counter %d, flags %d: CompressGroup is not the specification's tree",
+								n,
+								cap(in),
+								counter,
+								flags,
+							)
+
+							return
+						}
+					}
+				}
+			}
+		})
+	}
+
+	wg.Wait()
 }
 
 // TestContractWords: BytesToWords is little-endian and WordsToBytes its

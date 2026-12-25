@@ -967,6 +967,32 @@ func TestContractWriteAllocs(t *testing.T) { //nolint:paralleltest // AllocsPerR
 	}
 }
 
+// TestContractSumAllocs: the hash of a whole slice of up to a group and a
+// chunk allocates nothing, on any path: no Hasher is made for it, and what
+// stands in for one does not move to the heap. Not parallel: a parallel
+// test's allocations would be counted with this one's.
+func TestContractSumAllocs(t *testing.T) { //nolint:paralleltest // AllocsPerRun counts the process's allocations
+	var key [32]byte
+
+	group := kernel.MaxSIMD * kernel.ChunkSize
+	in := cInput(group + kernel.ChunkSize)
+
+	for _, n := range []int{
+		0, 1, kernel.BlockSize, kernel.BlockSize + 1, kernel.ChunkSize, kernel.ChunkSize + 1,
+		4 * kernel.ChunkSize, group - 1, group, group + 1, len(in),
+	} {
+		for name, sum := range map[string]func(){
+			"Sum256":      func() { blake3.Sum256(in[:n]) },
+			"Sum512":      func() { blake3.Sum512(in[:n]) },
+			"Sum256Keyed": func() { blake3.Sum256Keyed(key, in[:n]) },
+		} {
+			if allocs := testing.AllocsPerRun(20, sum); allocs != 0 {
+				t.Errorf("%s of %d bytes allocates %v times a call", name, n, allocs)
+			}
+		}
+	}
+}
+
 // TestContractMarshal: the state round-trips through MarshalBinary and
 // UnmarshalBinary in every mode and at every kind of length, the restored
 // Hasher continuing the stream; AppendBinary appends; a state that is not

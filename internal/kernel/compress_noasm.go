@@ -6,10 +6,6 @@ import (
 	"encoding/binary"
 )
 
-// simdReadsFullBuffer: the pure-Go CompressBuffer reads only buflen bytes; see
-// CompressEigentree.
-const simdReadsFullBuffer = false
-
 // kernelsDispatched: there is no kernel off amd64 and arm64.
 func kernelsDispatched() bool { return false }
 
@@ -20,10 +16,15 @@ func spread() (grain, floorHalves int) { return 1, 3 }
 // CompressNode compresses a node into a 16-word output.
 func CompressNode(n Node) [16]uint32 { return compressNodeGeneric(n) }
 
+// Compress is CompressNode for a node given by its fields.
+func Compress(out *[16]uint32, cv *[8]uint32, block *[16]uint32, counter uint64, blockLen, flags uint32) {
+	*out = compressNodeGeneric(Node{CV: *cv, Block: *block, Counter: counter, BlockLen: blockLen, Flags: flags})
+}
+
 // CompressBuffer compresses the first buflen bytes of buf, up to MaxSIMD
 // chunks, and returns their root node.
 func CompressBuffer(buf *[MaxSIMD * ChunkSize]byte, buflen int, key *[8]uint32, counter uint64, flags uint32) Node {
-	return compressBufferGeneric(buf, buflen, key, counter, flags)
+	return compressBufferGeneric(buf[:buflen], key, counter, flags)
 }
 
 // CompressChunk compresses a single chunk, returning its final (uncompressed)
