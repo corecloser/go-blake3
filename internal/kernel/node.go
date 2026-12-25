@@ -139,6 +139,47 @@ func SpreadEigentree(buf []byte, key *[8]uint32, counter uint64, flags uint32) N
 	return eigentree(buf, key, counter, flags, true)
 }
 
+// groups holds the arrays CompressGroup copies a short group into.
+//
+//nolint:gochecknoglobals // a pool is shared or it is nothing
+var groups sync.Pool
+
+// CompressGroup compresses buf, at most MaxSIMD chunks of which the last
+// may be partial, and returns their root node: CompressBuffer for a slice
+// of any length, of which nothing past its length is read.
+func CompressGroup(buf []byte, key *[8]uint32, counter uint64, flags uint32) Node {
+	switch {
+	case len(buf) <= ChunkSize:
+		return CompressChunk(buf, key, counter, flags)
+	case !kernelsDispatched():
+		return compressBufferGeneric(buf, key, counter, flags)
+	case len(buf) == MaxSIMD*ChunkSize:
+		return CompressBuffer((*[MaxSIMD * ChunkSize]byte)(buf), len(buf), key, counter, flags)
+	}
+
+	// The SIMD kernels take a full-size array and read it past buflen, all
+	// 16 KiB of it on amd64. A short group's spare capacity is no such
+	// array: the bytes past len(buf) are memory the caller never handed
+	// over, which another goroutine may be writing, a race no detector sees
+	// through assembly. So a short group is copied, into an array of the
+	// pool's and not one on the stack, which is cleared at each call: a
+	// cost an input of a few chunks feels. The pool gets the array back
+	// cleared of the copy: an input may be a secret, and no caller can
+	// reach the pool to drop it.
+	full, pooled := groups.Get().(*[MaxSIMD * ChunkSize]byte)
+	if !pooled {
+		full = new([MaxSIMD * ChunkSize]byte)
+	}
+
+	held := copy(full[:], buf)
+	n := CompressBuffer(full, held, key, counter, flags)
+
+	clear(full[:held])
+	groups.Put(full)
+
+	return n
+}
+
 // eigentree is the two above: dealt, a tree of several grains goes to
 // goroutines.
 func eigentree(buf []byte, key *[8]uint32, counter uint64, flags uint32, dealt bool) Node {
@@ -146,24 +187,8 @@ func eigentree(buf []byte, key *[8]uint32, counter uint64, flags uint32, dealt b
 	switch {
 	case len(buf)%ChunkSize != 0 || bits.OnesCount64(numChunks) != 1:
 		panic("blake3: an eigentree is a power-of-two number of whole chunks")
-	case numChunks == 1:
-		return CompressChunk(buf, key, counter, flags)
 	case numChunks <= MaxSIMD:
-		if len(buf) < MaxSIMD*ChunkSize && (simdReadsFullBuffer || cap(buf) < MaxSIMD*ChunkSize) {
-			// CompressBuffer takes a full-size array. A short tree could be
-			// served by reinterpreting buf's spare capacity as that array,
-			// but the SIMD kernels read it past buflen, all 16 KiB of it on
-			// amd64, and the bytes past len(buf) are memory the caller never
-			// handed over — another goroutine may be writing them, a race
-			// no detector sees through assembly. So on those hosts a short
-			// tree is copied into a stack scratch buffer; the generic path
-			// reads only buflen and takes the reinterpretation when the
-			// capacity is there.
-			var tmp [MaxSIMD * ChunkSize]byte
-			return CompressBuffer(&tmp, copy(tmp[:], buf), key, counter, flags)
-		}
-
-		return CompressBuffer((*[MaxSIMD * ChunkSize]byte)(buf[:MaxSIMD*ChunkSize]), len(buf), key, counter, flags)
+		return CompressGroup(buf, key, counter, flags)
 	default:
 		return compressGroups(buf, key, counter, flags, numChunks/MaxSIMD, dealt)
 	}

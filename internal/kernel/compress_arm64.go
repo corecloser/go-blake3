@@ -4,10 +4,6 @@ import (
 	"unsafe"
 )
 
-// simdReadsFullBuffer records that the NEON kernels read whole lanes of the
-// 16 KiB buffer handed to CompressBuffer, past buflen; see CompressEigentree.
-const simdReadsFullBuffer = true
-
 // scalarBlocks is the most output blocks CompressBlocksN compresses one at a
 // time: from there up a NEON kernel's eight cost less.
 const scalarBlocks = 2
@@ -111,7 +107,7 @@ func CompressBuffer(buf *[MaxSIMD * ChunkSize]byte, buflen int, key *[8]uint32, 
 	}
 
 	if !haveNEON {
-		return compressBufferGeneric(buf, buflen, key, counter, flags)
+		return compressBufferGeneric(buf[:buflen], key, counter, flags)
 	}
 
 	var cvs [MaxSIMD][8]uint32

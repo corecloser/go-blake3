@@ -4,10 +4,6 @@ import (
 	"unsafe"
 )
 
-// simdReadsFullBuffer records that the SIMD kernels read the whole 16 KiB
-// buffer handed to CompressBuffer whatever buflen says; see CompressEigentree.
-const simdReadsFullBuffer = true
-
 // kernelsDispatched reports whether CompressBuffer and CompressBlocks take a
 // SIMD kernel on this host.
 func kernelsDispatched() bool { return haveAVX512 || haveAVX2 }
@@ -104,7 +100,7 @@ func CompressBuffer(buf *[MaxSIMD * ChunkSize]byte, buflen int, key *[8]uint32, 
 	case haveAVX2 && buflen >= ChunkSize*2:
 		return compressBufferAVX2(buf, buflen, key, counter, flags)
 	default:
-		return compressBufferGeneric(buf, buflen, key, counter, flags)
+		return compressBufferGeneric(buf[:buflen], key, counter, flags)
 	}
 }
 
