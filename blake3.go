@@ -42,6 +42,23 @@ const (
 // concurrency and copying rules. The zero value is the plain hash, as New
 // returns it.
 type Hasher struct {
+	tree
+
+	// buf is the input not yet compressed: the tail, held back because the
+	// last chunk has to wait for Sum, where it is the root or the tree's
+	// right edge. How much is held is the path's: one chunk in pure Go, a
+	// whole group of kernel.MaxSIMD chunks where the SIMD kernels run, so
+	// that counter stays group-aligned, every tree Write compresses is
+	// whole groups, and the kernels, which compute all their lanes
+	// whatever they are handed, run full.
+	buf    [kernel.MaxSIMD * kernel.ChunkSize]byte
+	buflen int
+}
+
+// tree is the tree of the input compressed so far, in its mode: a Hasher
+// without the input it holds back. The hash of a whole slice needs no more:
+// it holds nothing back, its last group being compressed where it lies.
+type tree struct {
 	// key is the keyed mode's key or the derive mode's context key. The
 	// plain mode has none: its key is the IV, read through keyWords, so that
 	// the zero Hasher is the plain hash and not one under a key of zeros.
@@ -56,16 +73,6 @@ type Hasher struct {
 	// kernels run it is a multiple of kernel.MaxSIMD except in a state
 	// restored from a narrower host, until Write has realigned it.
 	counter uint64
-
-	// buf is the input not yet compressed: the tail, held back because the
-	// last chunk has to wait for Sum, where it is the root or the tree's
-	// right edge. How much is held is the path's: one chunk in pure Go, a
-	// whole group of kernel.MaxSIMD chunks where the SIMD kernels run, so
-	// that counter stays group-aligned, every tree Write compresses is
-	// whole groups, and the kernels, which compute all their lanes
-	// whatever they are handed, run full.
-	buf    [kernel.MaxSIMD * kernel.ChunkSize]byte
-	buflen int
 }
 
 // New returns an unkeyed Hasher.
@@ -135,11 +142,14 @@ func (h *Hasher) Write(p []byte) (int, error) {
 	// chunk is compressed on the spot, a group joins the write's trees to
 	// be dealt out with them. Then p's whole units follow, and p's last
 	// unit, full or partial, is held back in its turn.
-	flush := h.buflen == hold
-	if flush && hold == kernel.ChunkSize {
-		h.pushSubtree(kernel.ChainingValue(kernel.CompressChunk(h.buf[:hold], h.keyWords(), h.counter, h.flags)), 0)
+	var held *[kernel.MaxSIMD * kernel.ChunkSize]byte
 
-		flush = false
+	switch {
+	case h.buflen != hold:
+	case hold == kernel.ChunkSize:
+		h.pushSubtree(kernel.ChainingValue(kernel.CompressChunk(h.buf[:hold], h.keyWords(), h.counter, h.flags)), 0)
+	default:
+		held = &h.buf
 	}
 
 	rem := len(p) % hold
@@ -147,7 +157,7 @@ func (h *Hasher) Write(p []byte) (int, error) {
 		rem = hold // never compress the last unit early
 	}
 
-	h.compressTrees(flush, p[:len(p)-rem])
+	h.compressTrees(held, p[:len(p)-rem])
 	h.buflen = copy(h.buf[:hold], p[len(p)-rem:])
 
 	return lenp, nil
@@ -276,7 +286,7 @@ func (h *Hasher) UnmarshalBinary(data []byte) error {
 }
 
 // keyWords is the key every compression of h runs under.
-func (h *Hasher) keyWords() *[8]uint32 {
+func (h *tree) keyWords() *[8]uint32 {
 	if h.flags == 0 {
 		return &kernel.IV
 	}
@@ -300,11 +310,11 @@ func (h *Hasher) restorable(counter uint64, held int) bool {
 	return held <= len(h.buf) && (counter == 0 || held > 0) && counter < maxChunks
 }
 
-func (h *Hasher) hasSubtreeAtHeight(i int) bool {
+func (h *tree) hasSubtreeAtHeight(i int) bool {
 	return h.counter&(1<<i) != 0
 }
 
-func (h *Hasher) pushSubtree(cv [8]uint32, height int) {
+func (h *tree) pushSubtree(cv [8]uint32, height int) {
 	// seek to first open stack slot, merging subtrees as we go
 	i := height
 	for h.hasSubtreeAtHeight(i) {
@@ -320,7 +330,12 @@ func (h *Hasher) pushSubtree(cv [8]uint32, height int) {
 // a chunk or a parent, joined to the stack from the lowest occupied height
 // up. It does not modify the stack.
 func (h *Hasher) rootNode() kernel.Node {
-	n := kernel.CompressBuffer(&h.buf, h.buflen, h.keyWords(), h.counter, h.flags)
+	return h.root(kernel.CompressBuffer(&h.buf, h.buflen, h.keyWords(), h.counter, h.flags))
+}
+
+// root is the root of the tree that ends with n, the node of the input
+// that follows what the stack holds.
+func (h *tree) root(n kernel.Node) kernel.Node {
 	for i := bits.TrailingZeros64(h.counter); i < bits.Len64(h.counter); i++ {
 		if h.hasSubtreeAtHeight(i) {
 			n = kernel.ParentNode(h.stack[i], kernel.ChainingValue(n), h.keyWords(), h.flags)
@@ -333,7 +348,7 @@ func (h *Hasher) rootNode() kernel.Node {
 }
 
 // compressTrees compresses the complete trees of a Write, the held group
-// when flush is set and then eigenbuf's eigentrees, and pushes their
+// when there is one and then eigenbuf's eigentrees, and pushes their
 // chaining values in tree order. A lone tree runs on the caller, fanning
 // out inside CompressEigentree when it is large; several go to goroutines
 // once they hold the dispatched path's ParallelFloor between them: 24 KiB
@@ -342,7 +357,7 @@ func (h *Hasher) rootNode() kernel.Node {
 // tail's sake: at one grain a write of a group and a few chunks,
 // [16, 4, 2, 1], would wake a goroutine for the few, which costs more than
 // compressing them here.
-func (h *Hasher) compressTrees(flush bool, eigenbuf []byte) {
+func (h *tree) compressTrees(held *[kernel.MaxSIMD * kernel.ChunkSize]byte, eigenbuf []byte) {
 	// A climb of at most 64 trees to an aligned counter, then a descent of
 	// at most 64: a fixed array, so the serial path allocates nothing.
 	var heights [128]int
@@ -350,7 +365,7 @@ func (h *Hasher) compressTrees(flush bool, eigenbuf []byte) {
 	trees := heights[:0]
 	counter := h.counter
 
-	if flush {
+	if held != nil {
 		trees = append(trees, groupHeight)
 		counter += kernel.MaxSIMD
 	}
@@ -361,28 +376,28 @@ func (h *Hasher) compressTrees(flush bool, eigenbuf []byte) {
 	}
 
 	total := len(eigenbuf)
-	if flush {
-		total += len(h.buf)
+	if held != nil {
+		total += len(held)
 	}
 
 	if len(trees) == 1 || total < kernel.ParallelFloor() {
-		h.compressTreesSerial(flush, eigenbuf, trees)
+		h.compressTreesSerial(held, eigenbuf, trees)
 	} else {
-		h.compressTreesParallel(flush, eigenbuf, trees)
+		h.compressTreesParallel(held, eigenbuf, trees)
 	}
 }
 
 // The held group goes through CompressBuffer, not CompressEigentree: the
-// latter's buffer reaches goroutines of its own for a large tree, and
-// h.buf there would move a stack Hasher (Sum512's, DeriveKey's) to the heap.
-func (h *Hasher) compressTreesSerial(flush bool, eigenbuf []byte, trees []int) {
+// latter's buffer reaches goroutines of its own for a large tree, and a
+// Hasher's there would move one on its caller's stack to the heap.
+func (h *tree) compressTreesSerial(held *[kernel.MaxSIMD * kernel.ChunkSize]byte, eigenbuf []byte, trees []int) {
 	counter := h.counter
 
 	for i, height := range trees {
 		var n kernel.Node
 
-		if flush && i == 0 {
-			n = kernel.CompressBuffer(&h.buf, len(h.buf), h.keyWords(), counter, h.flags)
+		if held != nil && i == 0 {
+			n = kernel.CompressBuffer(held, len(held), h.keyWords(), counter, h.flags)
 		} else {
 			size := (1 << height) * kernel.ChunkSize
 			n = kernel.CompressEigentree(eigenbuf[:size], h.keyWords(), counter, h.flags)
@@ -406,7 +421,7 @@ func (h *Hasher) compressTreesSerial(flush bool, eigenbuf []byte, trees []int) {
 // slice would move the caller's array to the heap. The held group is the
 // caller's own unit, compressed while the others wake, from the buffer no
 // goroutine reads.
-func (h *Hasher) compressTreesParallel(flush bool, eigenbuf []byte, trees []int) {
+func (h *tree) compressTreesParallel(held *[kernel.MaxSIMD * kernel.ChunkSize]byte, eigenbuf []byte, trees []int) {
 	cvs := make([][8]uint32, len(trees))
 
 	var wg sync.WaitGroup
@@ -429,14 +444,14 @@ func (h *Hasher) compressTreesParallel(flush bool, eigenbuf []byte, trees []int)
 	}
 
 	first, counter := 0, h.counter
-	if flush {
+	if held != nil {
 		first, counter = 1, counter+kernel.MaxSIMD
 	}
 
 	dealUnits(trees[first:], first, eigenbuf, counter, unit)
 
-	if flush {
-		cvs[0] = kernel.ChainingValue(kernel.CompressBuffer(&h.buf, len(h.buf), h.keyWords(), h.counter, h.flags))
+	if held != nil {
+		cvs[0] = kernel.ChainingValue(kernel.CompressBuffer(held, len(held), h.keyWords(), h.counter, h.flags))
 	}
 
 	wg.Wait()
@@ -458,20 +473,30 @@ func contextKey(context string) [8]uint32 {
 	return kernel.ChainingValue(rootOf([]byte(context), &kernel.IV, kernel.FlagDeriveKeyContext))
 }
 
-// rootOf is the root node of b under key in the mode flags name, a keyed
-// one: what a Hasher of that key and mode holds after one Write of b. An
-// input of a chunk or less is compressed as it stands, with no Hasher:
-// making one, with the group it holds back, costs more than such an input
-// does to hash.
+// rootOf is the root node of b under key in the mode flags name: what a
+// Hasher of that key and mode holds after one Write of b, without the
+// Hasher, which would be cleared, sixteen chunks of it, to hold back a
+// copy of bytes that b holds already. All of b but its last group, whole or
+// not, is the trees of one Write; the last group is compressed where it
+// lies.
 func rootOf(b []byte, key *[8]uint32, flags uint32) kernel.Node {
-	if len(b) > kernel.ChunkSize {
-		h := Hasher{key: *key, flags: flags}
-		h.Write(b)
+	const group = kernel.MaxSIMD * kernel.ChunkSize
 
-		return h.rootNode()
+	var n kernel.Node
+
+	switch {
+	case len(b) <= kernel.ChunkSize:
+		n = kernel.CompressChunk(b, key, 0, flags)
+	case len(b) <= group:
+		n = kernel.CompressGroup(b, key, 0, flags)
+	default:
+		t := tree{key: *key, flags: flags}
+		last := (len(b) - 1) / group * group
+		t.compressTrees(nil, b[:last])
+
+		return t.root(kernel.CompressGroup(b[last:], key, t.counter, flags))
 	}
 
-	n := kernel.CompressChunk(b, key, 0, flags)
 	n.Flags |= kernel.FlagRoot
 
 	return n
@@ -553,12 +578,12 @@ func Sum512(b []byte) (out [64]byte) {
 			Flags:    kernel.FlagChunkStart | kernel.FlagChunkEnd | kernel.FlagRoot,
 		}))
 	case len(b) <= kernel.ChunkSize:
+		// What rootOf computes, without the call: for a chunk of a few
+		// blocks, a node handed back once more is a cost that shows.
 		n = kernel.CompressChunk(b, &kernel.IV, 0, 0)
 		n.Flags |= kernel.FlagRoot
 	default:
-		var h Hasher
-		h.Write(b)
-		n = h.rootNode()
+		n = rootOf(b, &kernel.IV, 0)
 	}
 
 	return kernel.WordsToBytes(kernel.CompressNode(n))
