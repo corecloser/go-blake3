@@ -9,9 +9,9 @@ is the [engineering book](https://github.com/farcloser/limen/tree/main/book).
 - **Every workflow runs through `just`.** If a recipe covers the task, the recipe is the
   interface: `just do lint go`, `just do fix yaml`, `just do test go`, `just do tools set …`.
   Never invoke the underlying tools directly (no bare `golangci-lint`, `gofmt`, `go test`,
-  `aqua`, `cargo`) when a recipe exists: recipes run the pinned versions on the hermetic
-  PATH and often do more than the obvious command. Direct invocation is fine only when no
-  recipe covers the need — say so when you do it. `just --list` shows every task.
+  `hermetic update`, `cargo`) when a recipe exists: recipes run the pinned versions on the
+  hermetic PATH and often do more than the obvious command. Direct invocation is fine only
+  when no recipe covers the need — say so when you do it. `just --list` shows every task.
 - Always name the recipe; module defaults are curated subsets, not "run everything".
 - Never bump a tool version by hand: `just do tools set` / `just do tools update`.
 - **Git is plain `git`.** The rig configures a session's git and ssh, so `git fetch`,
@@ -129,9 +129,9 @@ chapter; the procedure is limen's `skills/contribute`.
   or by the owning session when it is another repository's. The rerun found the flake; it
   did not fix it. The exceptions are flakes whose cause is known and whose fix was
   declined or is not ours to make, documented as such in the book's known upstream bugs
-  (windows-11-arm's silent exit 4 or 127, an aqua download that stalls with no timeout, a
-  GitHub 503 on a link that outlasts the links lane's re-check, a macOS job GitHub cancels
-  for want of a runner): each is rerun, and named.
+  (windows-11-arm's silent exit 4 or 127, a GitHub 503 on a link that outlasts the links
+  lane's re-check, a macOS job GitHub cancels for want of a runner): each is rerun, and
+  named.
 - **Doctrine can lose the argument, never silently.** A fix that cuts against the book is
   named as such and argued; it is decided, not discovered.
 - **Broken tooling is reported, never worked around in silence.** The rig — limen, the

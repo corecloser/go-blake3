@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   limen:
-    uses: farcloser/limen/.github/workflows/limen-verify.yaml@008b0ad59f619e7a890d30b38f84dca1ff6a83ca # v0.38.0
+    uses: farcloser/limen/.github/workflows/limen-verify.yaml@bdf52e2d1b25acba95474553ca6e766465a99874 # v0.39.0-alpha.4
     permissions:
       contents: read
       # A project that needs another runner set passes it here, e.g.
@@ -52,7 +52,7 @@ jobs:
       - name: Allow ptrace of a child
         run: sudo sysctl -w kernel.yama.ptrace_scope=0
 
-      - run: just test-avx512-emulated
+      - run: hermetic exec -- just test-avx512-emulated
 
   # Project job: the other two amd64 dispatch arms, each required by name. The
   # verify legs run whatever kernels their host has and assert nothing about
@@ -76,7 +76,7 @@ jobs:
 
       - env:
           ISA: ${{ matrix.isa }}
-        run: just test-isa "$ISA"
+        run: hermetic exec -- just test-isa "$ISA"
 
   # Project job: the two arm64 dispatch arms, each required by name, on Linux
   # and Windows. The verify legs take the NEON kernels there and assert
@@ -105,10 +105,10 @@ jobs:
         uses: ./.github/actions/setup-hermetic
 
       - name: The NEON arm
-        run: just test-isa neon
+        run: hermetic exec -- just test-isa neon
 
       - name: The pure-Go arm
-        run: just test-isa generic
+        run: hermetic exec -- just test-isa generic
 
   gate:
     needs: [limen, avx512, isa, isa-arm64]

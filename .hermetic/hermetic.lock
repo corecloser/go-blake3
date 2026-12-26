@@ -1,0 +1,107 @@
+# Written by hermetic, from the manifest beside it. Do not edit: `hermetic lock` rewrites it.
+schema = 1
+
+[tools.go]
+version = "1.27.5"
+decision = "sha256:de9bf5de11a80537d72a16e23e30b700b14cef74302afc03ae2bb8b92e85400a"
+evidence = ["openpgp"]
+
+[tools.go.platforms."darwin/arm64"]
+url = "https://go.dev/dl/go1.27.5.darwin-arm64.tar.gz"
+digest = "sha256:fc3e42ad253316ca380b8c79650e5949a2070035240bcba14020400eef19d2b0"
+size = 68324942
+unpack = "tar.gz"
+tree = "sha256:0bf42a97ae4bc241909028b79bd852de5d50c7af28a9234d43cf4cc90045ac9c"
+provides = { go = "go/bin/go", gofmt = "go/bin/gofmt" }
+
+[tools.go.platforms."linux/amd64"]
+url = "https://go.dev/dl/go1.27.5.linux-amd64.tar.gz"
+digest = "sha256:174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91"
+size = 70771336
+unpack = "tar.gz"
+tree = "sha256:0770a8a5a6f0096cd670687c2e80d84615cd3ed105860dee51f34e7a774e4fee"
+provides = { go = "go/bin/go", gofmt = "go/bin/gofmt" }
+
+[tools.go.platforms."linux/arm64"]
+url = "https://go.dev/dl/go1.27.5.linux-arm64.tar.gz"
+digest = "sha256:6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb"
+size = 67208130
+unpack = "tar.gz"
+tree = "sha256:2894289be09e54ac1078efedb8075121153fc2fbad0f8dc601d9c1e6410c6c70"
+provides = { go = "go/bin/go", gofmt = "go/bin/gofmt" }
+
+[tools.go-windows]
+version = "1.27.5"
+decision = "sha256:1f88260356bd9d1e0ae901a8ef2b1cfcff482373f1474ac915a45a44251cc30f"
+
+[tools.go-windows.platforms."windows/amd64"]
+url = "https://go.dev/dl/go1.27.5.windows-amd64.zip"
+digest = "sha256:d32fac0b088b92c35df5c230fd5e8a71f3b68c5196c5c53dd349cbcb989e1847"
+size = 79174232
+unpack = "zip"
+tree = "sha256:f1e50e60fc797d1f50e671588bf298e3e29f23c957c81baf8006731db37a91ac"
+provides = { go = "go/bin/go.exe", gofmt = "go/bin/gofmt.exe" }
+
+[tools.go-windows.platforms."windows/arm64"]
+url = "https://go.dev/dl/go1.27.5.windows-arm64.zip"
+digest = "sha256:b7e41817ec8dac63a69df507c489b0ea4d958e7fd14fd16e2cf3656b14abf2ef"
+size = 75269911
+unpack = "zip"
+tree = "sha256:607ffb5cb247bd48e6007e11a7f557091c48a8c303e6f4757b26d61cb3c335a7"
+provides = { go = "go/bin/go.exe", gofmt = "go/bin/gofmt.exe" }
+
+[tools.limen]
+version = "0.39.0-alpha.4"
+decision = "sha256:7b0ca955d05adc4f6df916433b86b2f0cd23137dcabb833caf3ded38c5d9bc05"
+evidence = ["attestation", "sigstore"]
+provenance = true
+
+[tools.limen.platforms."darwin/arm64"]
+url = "https://github.com/farcloser/limen/releases/download/v0.39.0-alpha.4/limen_0.39.0-alpha.4_darwin_arm64.tar.gz"
+digest = "sha256:14414b5dba033d00a71005120263d19915a4a967a1907fe7c00cfa9b627490b2"
+size = 4942020
+unpack = "tar.gz"
+tree = "sha256:a22a565d926fe7324993d013af9c4485dd4f2f97bed40e6ee4fffee1691f35b7"
+provides = { limen = "limen", limen-lint-go = "limen-lint-go" }
+
+[tools.limen.platforms."linux/amd64"]
+url = "https://github.com/farcloser/limen/releases/download/v0.39.0-alpha.4/limen_0.39.0-alpha.4_linux_amd64.tar.gz"
+digest = "sha256:2e6302f2dbad391cd3892f9b18b473a8f5b796fd0778c4b366d23e759a292db5"
+size = 5549915
+unpack = "tar.gz"
+tree = "sha256:db8093be8f019fc3788d31146a7ed121fe2f3c0b055ef5e3bdf29f7db80cc9a5"
+provides = { limen = "limen", limen-lint-go = "limen-lint-go" }
+
+[tools.limen.platforms."linux/arm64"]
+url = "https://github.com/farcloser/limen/releases/download/v0.39.0-alpha.4/limen_0.39.0-alpha.4_linux_arm64.tar.gz"
+digest = "sha256:bfb647e231f9963143f959d6344c20f2eb2cd5781b7068dfe26c11f745745d0d"
+size = 5038455
+unpack = "tar.gz"
+tree = "sha256:d5b577ff892ba1b309ccb6234bfee4cbafb7c355055a0f511155d43353bc3479"
+provides = { limen = "limen", limen-lint-go = "limen-lint-go" }
+
+[tools.limen.platforms."windows/amd64"]
+url = "https://github.com/farcloser/limen/releases/download/v0.39.0-alpha.4/limen_0.39.0-alpha.4_windows_amd64.tar.gz"
+digest = "sha256:c8b75a4bbc2a5dab2bd7189eef08fbe714cd9db497bf401eb21b89b807fa8e31"
+size = 5477698
+unpack = "tar.gz"
+tree = "sha256:5ce9f71f177fad1833a68135c59785f039d5255793b855ce372812ac422039ee"
+provides = { limen = "limen.exe", limen-lint-go = "limen-lint-go.exe" }
+
+[tools.limen.platforms."windows/arm64"]
+url = "https://github.com/farcloser/limen/releases/download/v0.39.0-alpha.4/limen_0.39.0-alpha.4_windows_arm64.tar.gz"
+digest = "sha256:4cf87a0d33c47d4abbd1331acd550cd58286e2c88ab0e3f285aa4b8de7d20c80"
+size = 4912266
+unpack = "tar.gz"
+tree = "sha256:866ff07ae1dfb4d0cd134cf3f70673ed7e2884855306b034d5b9b7fa88884e80"
+provides = { limen = "limen.exe", limen-lint-go = "limen-lint-go.exe" }
+
+[artifacts.intel-sde]
+version = "10.17.0-2026-12-02"
+decision = "sha256:6c239cb49bf7a127a9b192f38c4d31ede99cbe998e0a3d1644f31cc9884f75fb"
+evidence = ["cms"]
+url = "https://downloadmirror.intel.com/934942/sde-external-10.17.0-2026-12-02-lin.tar.xz"
+digest = "sha256:3e09681a4580a9385fb9446b949797ac2a36478aa0af6486ccab96481361035c"
+size = 42594292
+unpack = "none"
+tree = "sha256:5acd8940f7c5e1c8fcc73946bec9e2ad33323430def14c981e704e3f1089cec3"

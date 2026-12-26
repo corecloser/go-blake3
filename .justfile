@@ -246,14 +246,9 @@ test-avx512-emulated:
         echo "test-avx512-emulated: kernel.yama.ptrace_scope must be 0 for SDE to run its child" >&2
         exit 1
     fi
-    url=$(limen pins get intel-sde url)
-    sha256=$(limen pins get intel-sde sha256)
-    mkdir -p build/sde
-    kit=build/sde/sde.tar.xz
-    if [ ! -f "$kit" ] || ! echo "$sha256  $kit" | sha256sum -c --status; then
-        curl --proto '=https' --tlsv1.2 -fsSL --retry 5 --retry-delay 3 -o "$kit" "$url"
-        echo "$sha256  $kit" | sha256sum -c --status
-    fi
+    # The kit is the manifest's intel-sde artifact, fetched and held to its
+    # lock by hermetic, which names the file here.
+    kit="${INTEL_SDE_KIT:?not set: run this through hermetic exec, which names the kit}"
     rm -rf build/sde/kit
     mkdir -p build/sde/kit
     tar -xJf "$kit" -C build/sde/kit --strip-components=1
