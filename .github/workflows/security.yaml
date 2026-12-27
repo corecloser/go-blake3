@@ -31,7 +31,7 @@ concurrency:
 
 jobs:
   scan:
-    uses: farcloser/limen/.github/workflows/limen-security.yaml@008b0ad59f619e7a890d30b38f84dca1ff6a83ca # v0.38.0
+    uses: farcloser/limen/.github/workflows/limen-security.yaml@bdf52e2d1b25acba95474553ca6e766465a99874 # v0.39.0-alpha.4
     permissions:
       contents: read
 
