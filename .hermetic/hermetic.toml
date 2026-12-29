@@ -17,7 +17,7 @@ frozen = true
 
 [tools.limen]
 source = "https://github.com/farcloser/limen/releases/download/{tag}/limen_{version}_{os}_{arch}.tar.gz"
-version = "0.39.0-alpha.4"
+version = "0.39.0-alpha.5"
 tag = "v{version}"
 unpack = "tar.gz"
 provides = { limen = "limen{exe}", limen-lint-go = "limen-lint-go{exe}" }

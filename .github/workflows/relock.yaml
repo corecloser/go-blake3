@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   update:
-    uses: farcloser/limen/.github/workflows/limen-relock.yaml@bdf52e2d1b25acba95474553ca6e766465a99874 # v0.39.0-alpha.4
+    uses: farcloser/limen/.github/workflows/limen-relock.yaml@5779615aee8433690a137b1df39e1dbab7a1a5f7 # v0.39.0-alpha.5
     permissions:
       contents: write
       # To approve the pull request's runs on the head the job pushes.
