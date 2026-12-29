@@ -19,8 +19,8 @@ runs:
         # version. One digest covers every platform: the asset is verified
         # against checksums.txt, and checksums.txt against this.
         # renovate: depName=forkcloser/hermetic
-        HERMETIC_VERSION: v0.3.0-alpha.8
-        HERMETIC_CHECKSUMS_SHA256: 225085b2e2387fc37c16fba385c55c9640b5351eea94e000aa50f3792a3d9693
+        HERMETIC_VERSION: v0.3.0-alpha.9
+        HERMETIC_CHECKSUMS_SHA256: 6911f5413b6c3de6467961c7b27dadac66767cc2f33aaf13bbafd16faeae929e
         # The job's own token, for gh alone (the release download and
         # `gh attestation verify`), here and not exported: reads of GitHub's
         # API, before any branch-declared binary runs.

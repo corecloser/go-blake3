@@ -153,7 +153,13 @@ rust_env := '''
         # PATH advice): nothing a lane reports; its errors stay on stderr.
         rustup-init -y -q --no-modify-path --no-update-default-toolchain --default-toolchain none --profile minimal >/dev/null
     fi
-    export PATH="$LIMEN_BUILD/cargo/bin:$PATH"
+    # Windows: LIMEN_BUILD is a native path, and in the shell's PATH the colon
+    # after its drive letter ends the entry.
+    cargo_bin="$LIMEN_BUILD/cargo/bin"
+    if command -v cygpath >/dev/null 2>&1; then
+        cargo_bin="$(cygpath -u "$cargo_bin")"
+    fi
+    export PATH="$cargo_bin:$PATH"
     # Windows: rustup's default host is the msvc triple, whose host builds
     # (build scripts, proc-macros, the tests) link through the runner image's
     # Visual Studio, which nothing pins. The GNU triples link with the
@@ -171,6 +177,17 @@ rust_env := '''
     if [ "$(rustup show 2>/dev/null | sed -n 's/^Default host: //p')" = aarch64-pc-windows-gnullvm ]; then
         export CARGO_TARGET_AARCH64_PC_WINDOWS_GNULLVM_LINKER=rust-lld
     fi
+    # macOS: a host build (a build script, a proc-macro, the tests) links with
+    # the clang main.just names in CC, the developer directory's own. rustc's
+    # default is the cc of PATH, which the seal does not have, and which on
+    # the host is the shim CC is there to avoid.
+    case "$(rustup show 2>/dev/null | sed -n 's/^Default host: //p')" in
+        *-apple-darwin)
+            if [ -n "${CC:-}" ]; then
+                export "CARGO_TARGET_$(rustup show 2>/dev/null | sed -n 's/^Default host: //p' | tr 'a-z-' 'A-Z_')_LINKER=$CC"
+            fi
+            ;;
+    esac
     # The toolchain rust-toolchain.toml names, installed explicitly when the
     # file's toolchain is not there yet (a first run, a channel bump): the
     # proxies would auto-install it under RUSTUP_AUTO_INSTALL, with a warning

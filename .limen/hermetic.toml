@@ -68,11 +68,14 @@ xcode-select = "/usr/bin/xcode-select"
 xcrun = "/usr/bin/xcrun"
 
 # gcc, with the as and ld it runs by name: the race detector builds with cgo.
-# A host may lack them: only what builds with cgo then fails.
+# cc, the same compiler under the name rustc links a host build with (a build
+# script, a proc-macro, the tests). A host may lack them: only what builds
+# with cgo, or a Rust lane, then fails.
 [system.linux]
 as = { file = "/usr/bin/as", optional = true }
 awk = "/usr/bin/awk"
 bash = "/bin/bash"
+cc = { file = "/usr/bin/cc", optional = true }
 cmp = "/usr/bin/cmp"
 diff = "/usr/bin/diff"
 find = "/usr/bin/find"
@@ -268,7 +271,7 @@ opt-out.emulation = "lychee publishes no Windows build for arm64"
 
 [tools.quint]
 source = "https://github.com/quint-co/quint/releases/download/{tag}/quint-{os}-{arch}{exe}"
-version = "0.35.0"
+version = "0.35.1"
 tag = "v{version}"
 unpack = "none"
 exclude = { "windows/arm64" = "quint publishes no Windows build for arm64" }
@@ -325,7 +328,9 @@ signer = { workflow = "forkcloser/compress/.github/workflows/release.yaml" }
 
 # Windows alone: bash, git and the GNU coreutils of MSYS2, under the names
 # uutils answers to elsewhere, with the host's programs of the other systems
-# and the cygpath just translates a recipe's interpreter with. The file's name is not made of the version's
+# and the cygpath just translates a recipe's interpreter with. patch and xargs
+# too: elsewhere a project names the host's, and here nothing but this entry
+# can name a program of this tree. The file's name is not made of the version's
 # (`*`), and the tree holds the links of a POSIX root, which point out of it.
 [tools.git-for-windows]
 source = "https://github.com/git-for-windows/git/releases/download/{tag}/Git-*-{arch}.tar.bz2"
@@ -334,7 +339,7 @@ tag = "v{version}"
 unpack = "tar.bz2"
 outside-links = ["dev/fd", "dev/stdin", "dev/stdout", "dev/stderr", "etc/mtab"]
 exclude = { "darwin/arm64" = "the host has git and a shell, and uutils the coreutils", "linux/amd64" = "the host has git and a shell, and uutils the coreutils", "linux/arm64" = "the host has git and a shell, and uutils the coreutils" }
-provides = { bash = "usr/bin/bash.exe", sh = "usr/bin/sh.exe", git = "cmd/git.exe", sed = "usr/bin/sed.exe", grep = "usr/bin/grep.exe", awk = "usr/bin/awk.exe", diff = "usr/bin/diff.exe", cmp = "usr/bin/cmp.exe", cygpath = "usr/bin/cygpath.exe", find = "usr/bin/find.exe", getconf = "usr/bin/getconf.exe", ssh-keygen = "usr/bin/ssh-keygen.exe", arch = "usr/bin/arch.exe", b2sum = "usr/bin/b2sum.exe", base32 = "usr/bin/base32.exe", base64 = "usr/bin/base64.exe", basename = "usr/bin/basename.exe", basenc = "usr/bin/basenc.exe", cat = "usr/bin/cat.exe", chgrp = "usr/bin/chgrp.exe", chmod = "usr/bin/chmod.exe", chown = "usr/bin/chown.exe", chroot = "usr/bin/chroot.exe", cksum = "usr/bin/cksum.exe", comm = "usr/bin/comm.exe", cp = "usr/bin/cp.exe", csplit = "usr/bin/csplit.exe", cut = "usr/bin/cut.exe", date = "usr/bin/date.exe", dd = "usr/bin/dd.exe", df = "usr/bin/df.exe", dir = "usr/bin/dir.exe", dircolors = "usr/bin/dircolors.exe", dirname = "usr/bin/dirname.exe", du = "usr/bin/du.exe", echo = "usr/bin/echo.exe", expand = "usr/bin/expand.exe", expr = "usr/bin/expr.exe", factor = "usr/bin/factor.exe", false = "usr/bin/false.exe", fmt = "usr/bin/fmt.exe", fold = "usr/bin/fold.exe", groups = "usr/bin/groups.exe", head = "usr/bin/head.exe", hostid = "usr/bin/hostid.exe", hostname = "usr/bin/hostname.exe", id = "usr/bin/id.exe", install = "usr/bin/install.exe", join = "usr/bin/join.exe", kill = "usr/bin/kill.exe", link = "usr/bin/link.exe", ln = "usr/bin/ln.exe", logname = "usr/bin/logname.exe", ls = "usr/bin/ls.exe", md5sum = "usr/bin/md5sum.exe", mkdir = "usr/bin/mkdir.exe", mkfifo = "usr/bin/mkfifo.exe", mknod = "usr/bin/mknod.exe", mktemp = "usr/bin/mktemp.exe", mv = "usr/bin/mv.exe", nice = "usr/bin/nice.exe", nl = "usr/bin/nl.exe", nohup = "usr/bin/nohup.exe", nproc = "usr/bin/nproc.exe", numfmt = "usr/bin/numfmt.exe", od = "usr/bin/od.exe", paste = "usr/bin/paste.exe", pathchk = "usr/bin/pathchk.exe", pinky = "usr/bin/pinky.exe", pr = "usr/bin/pr.exe", printenv = "usr/bin/printenv.exe", printf = "usr/bin/printf.exe", ptx = "usr/bin/ptx.exe", pwd = "usr/bin/pwd.exe", readlink = "usr/bin/readlink.exe", realpath = "usr/bin/realpath.exe", rm = "usr/bin/rm.exe", rmdir = "usr/bin/rmdir.exe", seq = "usr/bin/seq.exe", sha1sum = "usr/bin/sha1sum.exe", sha224sum = "usr/bin/sha224sum.exe", sha256sum = "usr/bin/sha256sum.exe", sha384sum = "usr/bin/sha384sum.exe", sha512sum = "usr/bin/sha512sum.exe", shred = "usr/bin/shred.exe", shuf = "usr/bin/shuf.exe", sleep = "usr/bin/sleep.exe", sort = "usr/bin/sort.exe", split = "usr/bin/split.exe", stat = "usr/bin/stat.exe", stdbuf = "usr/bin/stdbuf.exe", stty = "usr/bin/stty.exe", sum = "usr/bin/sum.exe", sync = "usr/bin/sync.exe", tac = "usr/bin/tac.exe", tail = "usr/bin/tail.exe", tee = "usr/bin/tee.exe", test = "usr/bin/test.exe", timeout = "usr/bin/timeout.exe", touch = "usr/bin/touch.exe", tr = "usr/bin/tr.exe", true = "usr/bin/true.exe", truncate = "usr/bin/truncate.exe", tsort = "usr/bin/tsort.exe", tty = "usr/bin/tty.exe", uname = "usr/bin/uname.exe", unexpand = "usr/bin/unexpand.exe", uniq = "usr/bin/uniq.exe", unlink = "usr/bin/unlink.exe", users = "usr/bin/users.exe", vdir = "usr/bin/vdir.exe", wc = "usr/bin/wc.exe", who = "usr/bin/who.exe", whoami = "usr/bin/whoami.exe", yes = "usr/bin/yes.exe" }
+provides = { bash = "usr/bin/bash.exe", sh = "usr/bin/sh.exe", git = "cmd/git.exe", sed = "usr/bin/sed.exe", grep = "usr/bin/grep.exe", awk = "usr/bin/awk.exe", diff = "usr/bin/diff.exe", cmp = "usr/bin/cmp.exe", cygpath = "usr/bin/cygpath.exe", find = "usr/bin/find.exe", getconf = "usr/bin/getconf.exe", ssh-keygen = "usr/bin/ssh-keygen.exe", patch = "usr/bin/patch.exe", xargs = "usr/bin/xargs.exe", arch = "usr/bin/arch.exe", b2sum = "usr/bin/b2sum.exe", base32 = "usr/bin/base32.exe", base64 = "usr/bin/base64.exe", basename = "usr/bin/basename.exe", basenc = "usr/bin/basenc.exe", cat = "usr/bin/cat.exe", chgrp = "usr/bin/chgrp.exe", chmod = "usr/bin/chmod.exe", chown = "usr/bin/chown.exe", chroot = "usr/bin/chroot.exe", cksum = "usr/bin/cksum.exe", comm = "usr/bin/comm.exe", cp = "usr/bin/cp.exe", csplit = "usr/bin/csplit.exe", cut = "usr/bin/cut.exe", date = "usr/bin/date.exe", dd = "usr/bin/dd.exe", df = "usr/bin/df.exe", dir = "usr/bin/dir.exe", dircolors = "usr/bin/dircolors.exe", dirname = "usr/bin/dirname.exe", du = "usr/bin/du.exe", echo = "usr/bin/echo.exe", expand = "usr/bin/expand.exe", expr = "usr/bin/expr.exe", factor = "usr/bin/factor.exe", false = "usr/bin/false.exe", fmt = "usr/bin/fmt.exe", fold = "usr/bin/fold.exe", groups = "usr/bin/groups.exe", head = "usr/bin/head.exe", hostid = "usr/bin/hostid.exe", hostname = "usr/bin/hostname.exe", id = "usr/bin/id.exe", install = "usr/bin/install.exe", join = "usr/bin/join.exe", kill = "usr/bin/kill.exe", link = "usr/bin/link.exe", ln = "usr/bin/ln.exe", logname = "usr/bin/logname.exe", ls = "usr/bin/ls.exe", md5sum = "usr/bin/md5sum.exe", mkdir = "usr/bin/mkdir.exe", mkfifo = "usr/bin/mkfifo.exe", mknod = "usr/bin/mknod.exe", mktemp = "usr/bin/mktemp.exe", mv = "usr/bin/mv.exe", nice = "usr/bin/nice.exe", nl = "usr/bin/nl.exe", nohup = "usr/bin/nohup.exe", nproc = "usr/bin/nproc.exe", numfmt = "usr/bin/numfmt.exe", od = "usr/bin/od.exe", paste = "usr/bin/paste.exe", pathchk = "usr/bin/pathchk.exe", pinky = "usr/bin/pinky.exe", pr = "usr/bin/pr.exe", printenv = "usr/bin/printenv.exe", printf = "usr/bin/printf.exe", ptx = "usr/bin/ptx.exe", pwd = "usr/bin/pwd.exe", readlink = "usr/bin/readlink.exe", realpath = "usr/bin/realpath.exe", rm = "usr/bin/rm.exe", rmdir = "usr/bin/rmdir.exe", seq = "usr/bin/seq.exe", sha1sum = "usr/bin/sha1sum.exe", sha224sum = "usr/bin/sha224sum.exe", sha256sum = "usr/bin/sha256sum.exe", sha384sum = "usr/bin/sha384sum.exe", sha512sum = "usr/bin/sha512sum.exe", shred = "usr/bin/shred.exe", shuf = "usr/bin/shuf.exe", sleep = "usr/bin/sleep.exe", sort = "usr/bin/sort.exe", split = "usr/bin/split.exe", stat = "usr/bin/stat.exe", stdbuf = "usr/bin/stdbuf.exe", stty = "usr/bin/stty.exe", sum = "usr/bin/sum.exe", sync = "usr/bin/sync.exe", tac = "usr/bin/tac.exe", tail = "usr/bin/tail.exe", tee = "usr/bin/tee.exe", test = "usr/bin/test.exe", timeout = "usr/bin/timeout.exe", touch = "usr/bin/touch.exe", tr = "usr/bin/tr.exe", true = "usr/bin/true.exe", truncate = "usr/bin/truncate.exe", tsort = "usr/bin/tsort.exe", tty = "usr/bin/tty.exe", uname = "usr/bin/uname.exe", unexpand = "usr/bin/unexpand.exe", uniq = "usr/bin/uniq.exe", unlink = "usr/bin/unlink.exe", users = "usr/bin/users.exe", vdir = "usr/bin/vdir.exe", wc = "usr/bin/wc.exe", who = "usr/bin/who.exe", whoami = "usr/bin/whoami.exe", yes = "usr/bin/yes.exe" }
 names.arch = { amd64 = "64-bit" }
 
 # The arm64 archive's git is arm64; its MSYS2 programs (bash, the coreutils)

@@ -62,11 +62,14 @@ chapter; the procedure is limen's `skills/contribute`.
 - **Green before the review:** the whole `just lint` and `just test`, not one lane, in
   your worktree, before anyone reads the change.
 - **The review is local; GitHub sees one reviewed pull request.** Nothing is pushed and no
-  pull request exists until the change is reviewed. Send the reviewing session your
-  worktree path, the base sha and the head sha; it reads the diff there and answers by
-  message, round after round, until settled, and then tells the project-manager session
-  `reviewed: <org/repo> <branch> <head sha>`. A commit after that is a new review: the same
-  exchange, a new sha. Review discussion lives in the sessions, never on the pull request.
+  pull request exists until the change is reviewed. Ask for the review by the means your
+  workspace gives, its review queue where it keeps one and otherwise a message to the
+  reviewing session, naming the repository, the branch, the base sha and the head sha. The
+  session that takes it reads the diff in your worktree and answers by message, round after
+  round, until settled. Its verdict on that head reaches the project-manager session, whose
+  ledger then holds `reviewed: <org/repo> <branch> <head sha>`. A commit after that is a new
+  review: the same exchange, a new sha. Review discussion lives in the sessions, never on
+  the pull request.
 - **Who reviews goes by what a mistake would cost and what it takes to verify, never by the
   change's label.** The project-manager session takes a change it can verify itself, or one
   in which a mistake would cost little: documentation it can check against the tree, a small
