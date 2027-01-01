@@ -76,7 +76,7 @@ func modes() []mode {
 		key[i] = byte(i * 7)
 	}
 
-	const ctx = "forkcloser blake3 2026-10-14 bounded walk"
+	const ctx = "corecloser blake3 2026-10-14 bounded walk"
 
 	return []mode{
 		{

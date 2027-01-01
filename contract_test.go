@@ -767,7 +767,7 @@ func TestContractXOFSeek(t *testing.T) {
 func TestContractDeriveKey(t *testing.T) {
 	t.Parallel()
 
-	const ctx = "forkcloser blake3 2026-10-14 contract test"
+	const ctx = "corecloser blake3 2026-10-14 contract test"
 
 	material := cInput(1500)
 
@@ -1005,7 +1005,7 @@ func TestContractMarshal(t *testing.T) {
 	var key [32]byte
 	copy(key[:], "the thirty-two bytes of this key")
 
-	const ctx = "forkcloser blake3 2026-11-12 marshal"
+	const ctx = "corecloser blake3 2026-11-12 marshal"
 
 	for _, m := range []struct {
 		name string
